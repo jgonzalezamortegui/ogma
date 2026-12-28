@@ -1,0 +1,1 @@
+-keep class app.ogma.core.transcription.WhisperNative { native <methods>; }

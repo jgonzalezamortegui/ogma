@@ -1,0 +1,12 @@
+.gradle/
+build/
+.idea/
+.kotlin/
+.cxx/
+local.properties
+*.iml
+*.jks
+*.keystore
+# 190 MB. The app downloads it by itself when built without it.
+/speech-model/
+/dist/

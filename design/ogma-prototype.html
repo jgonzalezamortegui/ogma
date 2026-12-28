@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ogma motion prototype</title>
+<meta name="claude:search" content="Clickable prototype of Ogma, a voice notes app for Android. Tap a living orb to record, watch the voice become Ogham strokes, then keep the note under an idea in a list joined by one long carved line. Dark, misty, mystical look with sample notes and a simulated voice.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Alegreya:wght@500&family=Noto+Sans+Ogham&family=Uncial+Antiqua&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#050b0c;--bone:#ece6d6;--dim:#a3b0a9;--verd:#6fdcc0;--ember:#ff9560}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--bone);font:17px/1.45 "Alegreya Sans","Noto Sans Ogham",sans-serif;display:grid;place-items:center;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;min-height:44px;padding:0 14px;border-radius:22px;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--verd);outline-offset:2px}
+h1,h2{font:500 32px/1.08 Alegreya,serif;margin:0;text-wrap:balance}
+p{margin:0}
+#phone{position:relative;width:100%;height:100%;overflow:hidden;background:#07100f;isolation:isolate;user-select:none;-webkit-user-select:none}
+input,textarea{user-select:text;-webkit-user-select:text}
+@media(min-width:560px) and (min-height:560px){#phone{width:min(412px,calc((100vh - 32px)*.47));min-width:350px;height:min(876px,calc(100vh - 32px));border-radius:44px;box-shadow:0 0 0 2px #23312f,0 0 0 9px #0b1212}}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#gl{z-index:0}#ink{z-index:3}
+.scr{position:absolute;inset:0;z-index:2;opacity:0;visibility:hidden;transform:translateY(24px);transition:opacity .14s,transform .14s,visibility 0s .14s}
+.scr.on{opacity:1;visibility:visible;transform:none;transition:opacity .45s .1s,transform .7s .1s cubic-bezier(.2,.9,.2,1)}
+#orb{position:absolute;z-index:5;left:0;top:0;padding:0;border-radius:50%;min-height:0;display:grid;place-items:center}
+#orb svg{width:26px;height:26px;opacity:0;transition:opacity .4s}
+#orb.small svg{opacity:1}
+.nogl #orb{background:radial-gradient(#6fdcc0,#12433a)}
+/* home */
+#home{text-align:center}
+#home header{padding-top:9%}
+.mark{font:400 38px/1 "Uncial Antiqua",Alegreya,serif}
+.hint{position:absolute;left:0;right:0;top:73%;font-size:21px}
+.hint small{display:block;color:var(--dim);font-size:15px}
+.foot{position:absolute;left:0;right:0;bottom:26px;display:flex;justify-content:center;gap:10px}
+.pill{background:#ffffff12;padding:0 22px}
+.pill.go{background:var(--verd);color:#04211b;font-weight:700}
+/* recording */
+#rec{text-align:center}
+#time{padding-top:12%;font:500 46px/1 Alegreya,serif;font-variant-numeric:tabular-nums}
+#rec p{color:var(--dim);margin-top:8px}
+/* save */
+.sheet{position:absolute;inset:auto 0 0;max-height:64%;overflow:auto;padding:26px 22px 28px;background:#0c1716f2;border-radius:34px 34px 0 0;scrollbar-width:none}
+.words{min-height:76px;margin:10px 0 18px;font-size:18px;overflow-wrap:anywhere}
+.row{display:flex;width:100%;align-items:center;gap:14px;text-align:left;min-height:56px;padding:0 10px;border-radius:16px}
+.row:hover{background:#ffffff0d}
+.row i{width:4px;height:26px;border-radius:2px;background:var(--c);flex:none}
+.row small{margin-left:auto;color:var(--dim);font-size:15px;white-space:nowrap}
+/* ideas */
+.list{position:absolute;inset:0;overflow-y:auto;padding:30px 18px 150px;scrollbar-width:none;-webkit-mask:linear-gradient(#000 calc(100% - 150px),#0000 calc(100% - 96px));mask:linear-gradient(#000 calc(100% - 150px),#0000 calc(100% - 96px))}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+#q{width:100%;height:48px;border:0;border-bottom:1px solid #ece6d633;border-radius:0;background:none;padding:0;outline-offset:4px}
+#q:focus{outline:0;border-color:var(--verd)}
+#q::placeholder{color:var(--dim)}
+.lines{list-style:none;margin:10px 0 0;padding:0;position:relative}
+.lines::before{content:"";position:absolute;left:21px;top:0;bottom:0;width:2px;background:linear-gradient(#ece6d600,#ece6d64d 28px calc(100% - 60px),#ece6d600)}
+.idea{position:relative;display:block;width:100%;min-height:112px;padding:15px 0 15px 60px;text-align:left;border-radius:0}
+.idea::before{content:"";position:absolute;inset:0 -18px;background:radial-gradient(70% 90% at 38px 50%,var(--c),#0000);opacity:0;transition:opacity .35s}
+.idea:hover::before{opacity:.1}.idea:active::before{opacity:.26;transition-duration:.08s}
+.idea svg{position:absolute;left:0;top:8px;width:44px;height:96px;stroke:var(--c);stroke-width:2.2;stroke-linecap:round}
+.idea>span{position:relative;display:block}
+.idea .head{display:flex;align-items:baseline;gap:12px}
+.idea b{font:500 24px/1.15 Alegreya,serif;overflow-wrap:anywhere}
+.idea .n{margin-left:auto;flex:none;font-size:15px;color:var(--dim)}
+.idea .say{margin-top:5px;color:#b9c4bd;font-size:16px;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.enter .idea>span{animation:rise .6s cubic-bezier(.2,.9,.2,1) backwards;animation-delay:calc(var(--i)*70ms)}
+.enter .idea line{stroke-dasharray:1;animation:carve .45s ease-out backwards;animation-delay:calc(var(--i)*70ms + var(--k)*14ms)}
+@keyframes carve{from{stroke-dashoffset:1;opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(26px)}}
+.empty{color:var(--dim);padding:30px 6px;text-align:center}
+/* detail */
+#title{width:100%;background:none;border:0;padding:4px 0;font:500 32px/1.1 Alegreya,serif;resize:none;field-sizing:content}
+.tools{display:flex;gap:4px;align-items:center;margin:4px 0 18px -10px}
+.dot{width:44px;padding:0;display:grid;place-items:center}
+.dot::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--c)}
+.dot[aria-pressed=true]::before{box-shadow:0 0 0 3px #07100f,0 0 0 5px var(--c)}
+.note{position:relative;padding:0 0 26px 34px;animation:rise .7s cubic-bezier(.2,.9,.2,1) backwards;animation-delay:calc(var(--i)*80ms)}
+.note::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--c);opacity:.55}
+.note::after{content:"";position:absolute;left:3px;top:20px;width:16px;height:2px;background:var(--c);transform:rotate(-24deg)}
+.note textarea{width:100%;background:none;border:0;padding:6px 0;resize:none;field-sizing:content;line-height:1.45;border-radius:6px}
+.play{display:flex;align-items:center;gap:10px;width:100%;padding:0 4px;margin-left:-4px}
+.play svg{flex:1;height:34px}
+.play .p{flex:none;width:22px;height:22px}
+.play line{stroke:var(--bone);opacity:.35;stroke-width:2;stroke-linecap:round}
+.play line.lit{stroke:var(--c);opacity:1}
+.meta{display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:15px}
+#toast{position:absolute;z-index:8;left:16px;right:16px;bottom:112px;display:flex;align-items:center;justify-content:space-between;background:#e9e3d3;color:#14201f;border-radius:18px;padding:4px 6px 4px 18px;transform:translateY(20px);opacity:0;visibility:hidden;transition:.35s}
+#toast.on{transform:none;opacity:1;visibility:visible}
+#toast button{font-weight:700}
+#tag{position:absolute;z-index:4;top:6px;left:0;right:0;text-align:center;font-size:13px;color:#82918b;pointer-events:none}
+::view-transition-group(slab){animation-duration:.6s;animation-timing-function:cubic-bezier(.2,.9,.2,1)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="phone">
+  <canvas id="gl"></canvas><canvas id="ink"></canvas>
+  <div id="tag">Prototype with sample notes and a simulated voice</div>
+
+  <section class="scr" id="home">
+    <header><h1 class="mark">Ogma</h1></header>
+    <p class="hint">Tap to speak<small>English or Spanish</small></p>
+    <div class="foot"><button class="pill" id="toIdeas">Your ideas</button></div>
+  </section>
+
+  <section class="scr" id="rec">
+    <div id="time" role="timer">0:00</div><p id="recState">Tap the orb to finish</p>
+    <div class="foot"><button class="pill" id="discard">Discard</button><button class="pill" id="pause">Pause</button></div>
+  </section>
+
+  <section class="scr" id="save"><div class="sheet">
+    <h2>Where does this belong?</h2>
+    <p class="words" id="words" aria-live="polite"></p>
+    <div id="dest"></div>
+  </div></section>
+
+  <section class="scr" id="ideas"><div class="list">
+    <div class="top"><h2>Your ideas</h2><button id="toHome">Close</button></div>
+    <input id="q" type="search" placeholder="Search ideas and notes" aria-label="Search ideas and notes">
+    <ul class="lines" id="lines"></ul>
+  </div></section>
+
+  <section class="scr" id="detail"><div class="list" id="detailBody"></div></section>
+
+  <button id="orb" aria-label="Record"><svg viewBox="0 0 24 24" fill="none" stroke="#fffaf0" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fffaf0"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <div id="toast" role="status"><span></span><button>Undo</button></div>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s), phone=$('#phone'), orb=$('#orb');
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const COLORS=['#6fdcc0','#ff9560','#e8c86a','#8fb8ff','#f08fa8'];
+const SAMPLES=['A lamp that slowly gets brighter as you read, so your eyes never notice the evening arriving.',
+ 'Una caminata por el barrio donde cada esquina te cuenta una historia de quien vivió ahí.',
+ 'What if the garden told you when it was thirsty, using light instead of another notification?'];
+
+/* Ogham: every letter is a group (right, left, across, notch) and a stroke count */
+const LET={b:[0,1],l:[0,2],f:[0,3],s:[0,4],n:[0,5],h:[1,1],d:[1,2],t:[1,3],c:[1,4],q:[1,5],m:[2,1],g:[2,2],z:[2,4],r:[2,5],a:[3,1],o:[3,2],u:[3,3],e:[3,4],i:[3,5],p:[0,1],v:[0,3],w:[3,3],k:[1,4],x:[1,4],j:[3,5],y:[3,5]};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const glyph=c=>{const l=LET[norm(c)];return l?String.fromCharCode(0x1681+l[0]*5+l[1]-1):c};
+const strokes=t=>{const o=[];for(const c of norm(t)){const l=LET[c];if(l)for(let k=0;k<l[1];k++)o.push(l[0]);o.push(-1)}return o};
+
+let uid=20;
+const ideas=[{id:1,title:'Night garden',c:0,pin:true},{id:2,title:'Historias del barrio',c:2},{id:3,title:'Slow lamp',c:1},{id:4,title:'Songs for walking',c:3}];
+const notes=[
+ {id:1,idea:1,text:'Plants that open after dark, arranged so the scent leads you along the path.',sec:14},
+ {id:2,idea:1,text:'Ask about moonflower and jasmine at the nursery.',sec:0},
+ {id:3,idea:1,text:'The path stones could hold the warmth of the day.',sec:8},
+ {id:4,idea:2,text:'Grabar a los vecinos contando cómo era la calle cuando llegaron.',sec:21},
+ {id:5,idea:2,text:'Un mapa dibujado a mano, no uno digital.',sec:6},
+ {id:6,idea:3,text:'No switch. You wake it by placing a book on it.',sec:9},
+ {id:7,idea:4,text:'A melody whose tempo follows your steps.',sec:12},
+ {id:8,idea:0,text:'Call the workshop about the oak offcuts.',sec:5}];
+let screen='home',cur=0,fresh=null,rec=null,playing=null,sampleN=0;
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+/* ---------- views ---------- */
+function show(s){screen=s;document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('on',e.id===s));
+ const small=s==='ideas'||s==='detail';orb.classList.toggle('small',small);orb.style.visibility=s==='save'?'hidden':'';
+ orb.setAttribute('aria-label',s==='rec'?'Finish recording':s==='detail'?'Record into this idea':'Record');
+ if(s!=='detail')stopPlay()}
+const morph=f=>!still&&document.startViewTransition?document.startViewTransition(f):f();
+
+function carving(t){
+ const all=[],step=5.4;for(const c of t){const w=strokes(c);if(w.length<2)continue;if(all.length+w.length>17)break;all.push(...w)}all.pop();let y=48+all.length*step/2,l='',k=0;
+ for(const g of all){y-=step;if(g<0)continue;const x=22,p=g==0?[x,y,x+13,y]:g==1?[x,y,x-13,y]:g==2?[x-11,y+4,x+11,y-4]:[x-4,y,x+4,y];
+  l+=`<line pathLength="1" style="--k:${k++}" x1="${p[0]}" y1="${p[1]}" x2="${p[2]}" y2="${p[3]}"/>`}
+ return `<svg viewBox="0 0 44 96" aria-hidden="true">${l}</svg>`}
+
+function drawIdeas(enter=true){
+ const q=norm($('#q').value.trim()),hit=n=>norm(n.text||'').includes(q);
+ const of=id=>notes.filter(n=>n.idea===id).sort((a,b)=>b.id-a.id);
+ const l=ideas.slice().sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.id-a.id);
+ if(of(0).length)l.unshift({id:0,title:'Inbox'});
+ const rows=l.map(d=>({d,ns:of(d.id)})).filter(({d,ns})=>norm(d.title).includes(q)||ns.some(hit));
+ $('#lines').classList.toggle('enter',enter);
+ $('#lines').innerHTML=rows.map(({d,ns},i)=>{const n=(q&&ns.find(hit))||ns[0],say=!n?'No notes yet':n.busy?'Finding the words…':n.text||'Empty note';
+  return `<li><button class="idea" style="--i:${i};--c:${d.id?COLORS[d.c]:'#ece6d6'}" data-open="${d.id}">${carving(d.title)}<span class="head"><b>${esc(d.title)}</b><span class="n">${d.pin?'Pinned, ':''}${ns.length} ${ns.length===1?'note':'notes'}</span></span><span class="say">${esc(say)}</span></button></li>`}).join('')||'<li class="empty">Nothing matches that search.</li>'}
+
+function wave(n){let o='';for(let i=0;i<46;i++){const v=Math.abs(Math.sin(i*1.7+n.id)*Math.cos(i*.6+n.id*2)),h=4+v*12,g=Math.floor(i/4+n.id)%3,x=4+i*5;
+ o+=g===0?`<line x1="${x}" x2="${x}" y1="17" y2="${17+h}"/>`:g===1?`<line x1="${x}" x2="${x}" y1="17" y2="${17-h}"/>`:`<line x1="${x-2}" x2="${x+2}" y1="${17+h*.8}" y2="${17-h*.8}"/>`}
+ return `<svg viewBox="0 0 234 34" preserveAspectRatio="none" aria-hidden="true">${o}</svg>`}
+const PLAY='<svg class="p" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>',PAUSE='<svg class="p" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+
+function drawDetail(){
+ const d=ideas.find(x=>x.id===cur),c=d?COLORS[d.c]:'#ece6d6',l=notes.filter(n=>n.idea===cur).sort((a,b)=>b.id-a.id);
+ $('#detailBody').style.setProperty('--c',c);
+ $('#detailBody').innerHTML=`<div class="top"><button data-act="back" style="margin-left:-14px">Back</button>${d?`<button data-act="pin" aria-pressed="${!!d.pin}">${d.pin?'Unpin':'Pin'}</button>`:''}</div>
+ ${d?`<textarea id="title" rows="1" aria-label="Idea title">${esc(d.title)}</textarea><div class="tools">${COLORS.map((k,i)=>`<button class="dot" style="--c:${k}" data-color="${i}" aria-label="Colour ${i+1}" aria-pressed="${i===d.c}"></button>`).join('')}<button data-act="type" style="margin-left:auto">Write a note</button></div>`:'<h2 style="margin-bottom:20px">Inbox</h2>'}
+ ${l.map((n,i)=>`<article class="note" style="--i:${i}" data-n="${n.id}">${n.sec?`<button class="play" data-play="${n.id}" aria-label="Play recording">${PLAY}${wave(n)}</button>`:''}<textarea rows="1" data-text="${n.id}" aria-label="Note text" placeholder="${n.busy?'Finding the words…':'Write your note'}">${esc(n.text)}</textarea><div class="meta"><span>${n.sec?mmss(n.sec):'Written'}</span><span>${d?'':`<button data-place="${n.id}">Place</button>`}<button data-del="${n.id}">Delete</button></span></div></article>`).join('')||'<p class="empty">No notes here yet. Tap the orb to speak one.</p>'}`}
+
+function open(id,el){cur=id;const from=el&&el.querySelector('b');if(from)from.style.viewTransitionName='slab';let to;
+ const t=morph(()=>{if(from)from.style.viewTransitionName='';drawDetail();$('#detailBody').scrollTop=0;to=$('#title')||$('#detailBody h2');to.style.viewTransitionName='slab';show('detail')});
+ const end=()=>to&&(to.style.viewTransitionName='');if(t&&t.finished)t.finished.finally(end);else end()}
+
+/* text emerges from Ogham */
+function reveal(el,text){if(still){el.textContent=text;return}
+ const t0=performance.now(),dur=1700;(function f(now){if(!el.isConnected)return;const k=(now-t0)/dur;
+  if(k>=1){el.textContent=text;return}
+  el.textContent=[...text].map((c,i)=>{const at=i/text.length*.75;return k>at+.22?c:k>at?glyph(c):' '}).join('');requestAnimationFrame(f)})(t0)}
+
+function drawSave(){
+ $('#dest').innerHTML=`<button class="row" style="--c:var(--bone)" data-to="new"><i></i><b>A new idea</b></button>`+ideas.slice().sort((a,b)=>b.id-a.id).map(d=>`<button class="row" style="--c:${COLORS[d.c]}" data-to="${d.id}"><i></i>${esc(d.title)}<small>${notes.filter(n=>n.idea===d.id).length}</small></button>`).join('')+`<button class="row" style="--c:#44524f" data-to="0"><i></i>Decide later<small>Stays in Inbox</small></button>`}
+
+/* ---------- recording ---------- */
+const marks=[];const N=84;
+function start(){rec={t:0,last:performance.now(),paused:false,next:0,into:screen==='detail'?cur:0};marks.length=0;ring.un=0;ring.go=0;ring.fade=1;
+ $('#pause').textContent='Pause';$('#recState').textContent='Tap the orb to finish';show('rec');navigator.vibrate?.(18)}
+function finish(){const n={id:++uid,idea:rec.into,text:'',sec:Math.max(1,Math.round(rec.t)),busy:true};notes.push(n);
+ const into=rec.into;rec=null;navigator.vibrate?.([12,40,12]);
+ const text=SAMPLES[sampleN++%SAMPLES.length];
+ if(into){ring.go=1;drawDetail();show('detail')}
+ else{fresh=n;ring.go=1;$('#words').textContent='Saved. Finding the words…';drawSave();show('save');$('.sheet').scrollTop=0}
+ setTimeout(()=>{n.busy=false;n.text=text;const d=ideas.find(x=>x.id===n.idea);
+  if(d&&d.auto){d.title=title(text);d.auto=false}
+  if(screen==='save'&&fresh===n)reveal($('#words'),text);
+  if(screen==='ideas')drawIdeas(false);
+  if(screen==='detail'&&cur===n.idea){const b=$(`[data-text="${n.id}"]`);if(b)b.value=text;const h=$('#title');if(h&&d)h.value=d.title}
+ },2400);return n}
+const title=t=>t.split(/\s+/).slice(0,4).join(' ').replace(/[.,;:¿?]+$/,'');
+function place(to){const n=fresh;
+ if(to==='new'){const d={id:++uid,title:n.busy?'New idea':title(n.text),auto:n.busy,c:uid%COLORS.length};ideas.push(d);n.idea=d.id}else n.idea=+to;
+ fresh=null;ring.fade=0;navigator.vibrate?.(20);if(n.idea)open(n.idea);else{drawIdeas();show('ideas')}}
+
+/* ---------- toast, playback ---------- */
+let tt;function toast(msg,undo){const e=$('#toast');e.firstElementChild.textContent=msg;e.classList.add('on');e.lastElementChild.onclick=()=>{e.classList.remove('on');undo()};clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),5000)}
+function stopPlay(){if(!playing)return;const b=$(`[data-play="${playing.id}"]`);if(b){b.querySelector('.p').outerHTML=PLAY;b.querySelectorAll('.lit').forEach(l=>l.classList.remove('lit'))}playing=null}
+
+/* ---------- events ---------- */
+orb.onclick=()=>screen==='rec'?finish():start();
+$('#toIdeas').onclick=()=>{drawIdeas();show('ideas')};$('#toHome').onclick=()=>show('home');
+$('#q').oninput=()=>drawIdeas(false);
+$('#pause').onclick=()=>{rec.paused=!rec.paused;$('#pause').textContent=rec.paused?'Resume':'Pause';$('#recState').textContent=rec.paused?'Paused':'Tap the orb to finish'};
+$('#discard').onclick=()=>{const kept=rec;rec=null;ring.fade=0;if(kept.into){drawDetail();show('detail')}else show('home');toast('Recording discarded',()=>{const n={id:++uid,idea:kept.into,text:SAMPLES[sampleN++%SAMPLES.length],sec:Math.max(1,Math.round(kept.t))};notes.push(n);open(n.idea)})};
+$('#dest').onclick=e=>{const b=e.target.closest('[data-to]');if(b&&fresh)place(b.dataset.to)};
+$('#ideas').onclick=e=>{const b=e.target.closest('[data-open]');if(b)open(+b.dataset.open,b)};
+$('#detail').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=b.dataset,d=ideas.find(x=>x.id===cur);
+ if(s.act==='back'){drawIdeas();show('ideas')}
+ else if(s.act==='pin'){d.pin=!d.pin;b.textContent=d.pin?'Unpin':'Pin';b.setAttribute('aria-pressed',d.pin)}
+ else if(s.act==='type'){const n={id:++uid,idea:cur,text:'',sec:0};notes.push(n);drawDetail();$(`[data-text="${n.id}"]`).focus()}
+ else if(s.color){d.c=+s.color;$('#detailBody').style.setProperty('--c',COLORS[d.c]);document.querySelectorAll('.dot').forEach((x,i)=>x.setAttribute('aria-pressed',i===d.c))}
+ else if(s.place){fresh=notes.find(n=>n.id===+s.place);$('#words').textContent=fresh.text;drawSave();show('save')}
+ else if(s.del){const i=notes.findIndex(n=>n.id===+s.del),n=notes[i];stopPlay();notes.splice(i,1);drawDetail();toast('Note deleted',()=>{notes.push(n);if(screen==='detail')drawDetail();else drawIdeas()})}
+ else if(s.play){const id=+s.play,was=playing&&playing.id===id;stopPlay();if(!was){playing={id,t:0,sec:Math.min(8,notes.find(n=>n.id===id).sec)};b.querySelector('.p').outerHTML=PAUSE}}};
+$('#detail').oninput=e=>{if(e.target.id==='title'){const d=ideas.find(x=>x.id===cur);d.title=e.target.value;d.auto=false}else{const n=notes.find(n=>n.id===+e.target.dataset.text);if(n)n.text=e.target.value}};
+
+/* ---------- the living orb: one shader, portable to AGSL ---------- */
+const gc=$('#gl'),gl=gc.getContext('webgl',{alpha:false});let U={};
+if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
+ const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+ gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`precision highp float;uniform vec2 R;uniform vec3 O;uniform float T,A,H;
+ float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+ float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return v;}
+ void main(){vec2 u=gl_FragCoord.xy/R.x,p=(gl_FragCoord.xy-O.xy)/O.z;float d=length(p);vec2 q=p/max(d,.001);
+ vec3 C=mix(vec3(.25,.80,.68),vec3(1.,.42,.20),H),L=mix(vec3(.86,1.,.93),vec3(1.,.9,.72),H);
+ float m=fbm(u*2.4+vec2(T*.03,-T*.02)+fbm(u*3.+T*.04));
+ vec3 c=mix(vec3(.016,.034,.036),mix(vec3(.035,.115,.108),vec3(.11,.05,.035),H),smoothstep(.35,.85,m));
+ float w=fbm(q*1.5+vec2(T*.28,-T*.2)+7.)-.47;float s=d/(1.+w*(.16+.75*A)+A*.07);
+ vec2 k=vec2(fbm(p*1.4+T*.16),fbm(p*1.4-T*.13+5.));float f=fbm(p*1.7+k*2.6);
+ float th=pow(1.-abs(2.*f-1.),9.);
+ vec3 o=C*(.10+.55*f*f)+C*th*.55+L*pow(th,3.)*.55*(.6+A)+C*pow(clamp(s,0.,1.),6.)*.7;
+ o+=L*exp(-dot(p-vec2(-.3,.42),p-vec2(-.3,.42))*9.)*.16;
+ c+=C*exp(-max(s-1.,0.)*3.4)*(.22+A*.5);
+ c=mix(c,o,smoothstep(1.015,.985,s));
+ gl_FragColor=vec4(c,1.);}`));
+ gl.linkProgram(p);gl.useProgram(p);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);gl.useProgram(p);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ for(const k of 'ROTAH')U[k]=gl.getUniformLocation(p,k)}else phone.classList.add('nogl');
+
+/* ---------- frame loop ---------- */
+const ic=$('#ink'),g=ic.getContext('2d');let W=1,H=1,D=1;
+const fit=()=>{W=phone.clientWidth;H=phone.clientHeight;D=Math.min(2,devicePixelRatio||1);gc.width=W;gc.height=H;ic.width=W*D;ic.height=H*D;if(gl)gl.viewport(0,0,W,H)};
+const sizer=new ResizeObserver(fit);sizer.observe(phone);fit();
+const S={x:W/2,y:H*.44,r:10,vx:0,vy:0,vr:0,a:0,h:0},ring={un:0,go:0,fade:0,rot:0};
+const target=()=>({home:[.5*W,.44*H,.27*W],rec:[.5*W,.47*H,.25*W],save:[.5*W,.13*H,.085*W],ideas:[.5*W,H-62,32],detail:[.5*W,H-62,32]})[screen];
+const idle=strokes('ogma ogma ogma ogma ');let last=performance.now(),T=3;
+const lerp=(a,b,k)=>a+(b-a)*k,ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+
+function stroke(i,n,type,len,col,al,un){const a=i/n*Math.PI*2-Math.PI/2+ring.rot*(1-un),R=S.r*1.42;
+ const cx=S.x+Math.cos(a)*R,cy=S.y+Math.sin(a)*R,lx=W*.1+i/n*W*.8,ly=H*.27;
+ const x=lerp(cx,lx,un),y=lerp(cy,ly,un);let nx=lerp(Math.cos(a),0,un),ny=lerp(Math.sin(a),-1,un);const m=Math.hypot(nx,ny)||1;nx/=m;ny/=m;
+ let p=0,q=len;if(type===1){p=-len;q=0}else if(type===2){p=-len*.8;q=len*.8}else if(type===3){p=-2;q=2}
+ const sl=type===2?.35:0;g.globalAlpha=al;g.strokeStyle=col;g.beginPath();g.moveTo(x+nx*p-ny*p*sl,y+ny*p+nx*p*sl);g.lineTo(x+nx*q-ny*q*sl,y+ny*q+nx*q*sl);g.stroke()}
+
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!still)T+=dt*(1+S.a*1.5);
+ const t=target();[['x',0],['y',1],['r',2]].forEach(([k,i])=>{if(still){S[k]=t[i];return}const v='v'+k;S[v]+=((t[i]-S[k])*95-S[v]*13)*dt;S[k]+=S[v]*dt});S.r=Math.max(4,S.r);
+ let amp=0;
+ if(rec&&!rec.paused){rec.t+=dt;const s=rec.t;amp=Math.max(0,.45+.4*Math.sin(s*7.3)*Math.sin(s*2.1)+.3*Math.sin(s*13.7))*(Math.sin(s*.9)>-.75?1:.1);
+  rec.next-=dt;if(rec.next<=0){rec.next=.085;const i=rec.n=(rec.n??-1)+1;marks[i%N]={type:Math.floor(i/4)%3,len:5+amp*24,born:s}}
+  $('#time').textContent=mmss(s)}
+ if(playing){playing.t+=dt;amp=.25+.25*Math.sin(playing.t*9);const ls=document.querySelectorAll(`[data-play="${playing.id}"] line`),k=playing.t/playing.sec*ls.length;ls.forEach((l,i)=>l.classList.toggle('lit',i<k));if(playing.t>=playing.sec)stopPlay()}
+ S.a+=(amp-S.a)*Math.min(1,dt*9);S.h+=((screen==='rec'?1:0)-S.h)*Math.min(1,dt*3.5);
+ ring.rot+=still?0:dt*.07;if(ring.go)ring.un=still?1:Math.min(1,ring.un+dt/1.1);
+ if(gl){gl.uniform2f(U.R,W,H);gl.uniform3f(U.O,S.x,H-S.y,S.r);gl.uniform1f(U.T,T);gl.uniform1f(U.A,still?0:S.a);gl.uniform1f(U.H,S.h);gl.drawArrays(gl.TRIANGLES,0,3)}
+ g.setTransform(D,0,0,D,0,0);g.clearRect(0,0,W,H);g.lineWidth=2.2;g.lineCap='round';
+ if(screen==='home'){g.globalAlpha=.3;g.strokeStyle='#6fdcc0';g.beginPath();g.arc(S.x,S.y,S.r*1.42,0,7);g.stroke();idle.forEach((k,i)=>{if(k>=0)stroke(i,idle.length,k,11,'#bfeedd',.5+.4*Math.sin(T*1.3-i*.22),0)})}
+ else if(screen==='rec'||screen==='save'&&ring.fade){const un=ease(ring.un);if(un<.02){g.globalAlpha=.35;g.strokeStyle='#ff9560';g.beginPath();g.arc(S.x,S.y,S.r*1.42,0,7);g.stroke()}
+  else{g.globalAlpha=.5*un;g.strokeStyle='#ece6d6';g.beginPath();g.moveTo(W*.1,H*.27);g.lineTo(W*.9,H*.27);g.stroke()}
+  marks.forEach((m,i)=>{const age=rec?Math.min(1,(rec.t-m.born)*6):1;stroke(i,N,m.type,m.len*(still?1:age),un>.5?'#ece6d6':'#ffd9b8',.95,un)})}
+ const r=Math.max(28,S.r);orb.style.width=orb.style.height=r*2+'px';orb.style.transform=`translate(${S.x-r}px,${S.y-r}px)`;
+ requestAnimationFrame(frame)}
+drawIdeas();show('home');requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

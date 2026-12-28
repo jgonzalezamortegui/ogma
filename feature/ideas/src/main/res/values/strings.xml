@@ -1,0 +1,97 @@
+<resources>
+    <string name="ideas_title">Your ideas</string>
+    <string name="ideas_new">New idea</string>
+    <string name="ideas_inbox">Inbox</string>
+    <string name="ideas_empty">Nothing carved yet. Your first idea will appear here.</string>
+    <string name="ideas_no_notes">No notes yet</string>
+    <string name="ideas_unnamed">New idea</string>
+    <string name="ideas_recording">Recording, %1$s</string>
+    <string name="ideas_blank_note">Empty note</string>
+    <string name="ideas_pinned">Pinned</string>
+    <plurals name="ideas_notes">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+
+    <string name="ideas_search">Search your words</string>
+    <string name="ideas_search_clear">Clear</string>
+    <string name="ideas_not_found">Nothing here says that.</string>
+    <string name="ideas_more">Backup and shortcuts</string>
+
+    <string name="idea_back">Back</string>
+    <string name="idea_delete">Delete idea</string>
+    <string name="idea_name_hint">Name this idea</string>
+    <string name="idea_title_label">Idea title</string>
+    <string name="idea_write">Write a note</string>
+    <string name="idea_empty">No notes here yet. Tap the orb to speak one.</string>
+    <string name="idea_deleted">Idea deleted. Its notes are in the Inbox.</string>
+    <string name="idea_deleted_empty">Idea deleted</string>
+
+    <string name="idea_color">Color</string>
+    <string name="idea_pin">Pin</string>
+    <string name="idea_unpin">Unpin</string>
+    <string name="idea_share">Share</string>
+    <string-array name="idea_colors">
+        <item>Verdigris</item>
+        <item>Ember</item>
+        <item>Gold</item>
+        <item>Sky</item>
+        <item>Rose</item>
+    </string-array>
+
+    <string name="note_share">Share</string>
+    <string name="note_text_label">Note text</string>
+    <string name="note_write_hint">Write your note</string>
+    <string name="note_waiting_hint">Waiting to be written down</string>
+    <string name="note_running_hint">Finding the words…</string>
+    <string name="note_failed_hint">The words couldn\'t be found. You can write here.</string>
+    <string name="note_silent_hint">No words heard. You can write here.</string>
+    <string name="note_retry">Try again</string>
+    <string name="model_offer">Ogma can write down what you say, in English or Spanish. It needs one download of %1$d MB. After that it works offline, and your voice never leaves this phone.</string>
+    <string name="model_download">Download</string>
+    <string name="model_downloading">Downloading, %1$d%%. You can keep using Ogma.</string>
+    <string name="model_waiting">The download will continue when there is a connection.</string>
+    <string name="model_interrupted">The download was interrupted. Ogma will try again by itself.</string>
+    <string name="model_failed">The download didn\'t finish. What arrived is kept.</string>
+    <string name="note_untranscribed_hint">Not transcribed yet. You can write here.</string>
+    <string name="note_move">Move</string>
+    <string name="note_delete">Delete</string>
+    <string name="note_deleted">Note deleted</string>
+    <string name="note_play">Play recording</string>
+    <string name="note_wave">Place in the recording</string>
+    <string name="note_pause">Pause recording</string>
+    <string name="note_unplayable">This recording can\'t be played</string>
+
+    <string name="place_title">Where does this belong?</string>
+    <string name="place_saved">Saved. Recording, %1$s</string>
+    <string name="place_finding">Saved. Finding the words…</string>
+    <string name="place_new">A new idea</string>
+    <string name="place_later">Decide later</string>
+    <string name="place_later_detail">Stays in Inbox</string>
+    <string name="place_cancel">Leave it where it is</string>
+
+    <string name="more_backup">Keep them safe</string>
+    <string name="more_save">Back up everything</string>
+    <string name="more_save_detail">One file with your ideas, notes and recordings. It isn\'t locked, so keep it somewhere private.</string>
+    <string name="more_restore">Restore a backup</string>
+    <string name="more_restore_detail">Adds what is missing here. Nothing you have is changed or removed.</string>
+    <string name="more_words">Save the words</string>
+    <string name="more_words_detail">A Markdown file that any app can read, without recordings.</string>
+    <string name="more_reach">Record faster</string>
+    <string name="more_widget">Add the widget</string>
+    <string name="more_widget_detail">An orb on your home screen. One tap and Ogma listens.</string>
+    <string name="more_tile">Add the Quick Settings tile</string>
+    <string name="more_tile_detail">Swipe down from any app and tap it.</string>
+
+    <string name="backup_working">Working. Keep Ogma open until this is done.</string>
+    <string name="backup_saved">Saved.</string>
+    <string name="backup_added">Added %1$s and %2$s.</string>
+    <string name="backup_nothing_new">Everything in that backup is already here.</string>
+    <string name="backup_foreign">That file isn\'t a complete Ogma backup. Nothing was changed.</string>
+    <string name="backup_newer">That backup comes from a newer Ogma. Update Ogma first.</string>
+    <string name="backup_failed">That didn\'t work. Check the free space and try again.</string>
+    <plurals name="backup_ideas">
+        <item quantity="one">%d idea</item>
+        <item quantity="other">%d ideas</item>
+    </plurals>
+</resources>

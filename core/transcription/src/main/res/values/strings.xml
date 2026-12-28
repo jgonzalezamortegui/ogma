@@ -1,0 +1,5 @@
+<resources>
+    <string name="transcription_channel">Writing down ideas</string>
+    <string name="transcription_downloading">Downloading the speech model</string>
+    <string name="transcription_running">Finding the words</string>
+</resources>

@@ -1,0 +1,12 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="record"
+        android:icon="@drawable/ic_shortcut_record"
+        android:shortcutLongLabel="@string/quick_record_long"
+        android:shortcutShortLabel="@string/quick_record">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.ogma.QuickRecord"
+            android:targetPackage="app.ogma" />
+    </shortcut>
+</shortcuts>

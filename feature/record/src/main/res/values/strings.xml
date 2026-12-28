@@ -1,0 +1,14 @@
+<resources>
+    <string name="record_app_mark">Ogma</string>
+    <string name="record_hint">Tap to speak</string>
+    <string name="record_languages">English or Spanish</string>
+    <string name="record_open_ideas">Your ideas</string>
+    <string name="record_finish_hint">Tap the orb to finish</string>
+    <string name="record_paused">Paused</string>
+    <string name="record_pause">Pause</string>
+    <string name="record_resume">Resume</string>
+    <string name="record_discard">Discard</string>
+    <string name="record_finish">Finish</string>
+    <string name="record_channel">Recording</string>
+    <string name="record_listening">Listening</string>
+</resources>

@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Ogma</string>
+    <string name="orb_record">Record</string>
+    <string name="orb_record_here">Record into this idea</string>
+    <string name="orb_finish">Finish recording</string>
+    <string name="undo">Undo</string>
+    <string name="discarded">Recording discarded</string>
+    <string name="settings">Settings</string>
+    <string name="needs_microphone">Ogma needs the microphone to record your ideas</string>
+    <string name="microphone_unavailable">The microphone isn\'t available right now</string>
+    <string name="too_short">That was too short to keep</string>
+    <string name="quick_record">Record idea</string>
+    <string name="quick_record_long">Record an idea</string>
+    <string name="tile_recording">Recording</string>
+    <string name="widget_description">An orb that starts recording an idea</string>
+    <string name="widget_by_hand">Touch and hold your home screen, then choose Widgets and Ogma</string>
+    <string name="tile_there">The tile is already in Quick Settings</string>
+    <color name="night">#07100F</color>
+    <style name="Theme.Ogma" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:windowSplashScreenBackground">@color/night</item>
+    </style>
+</resources>
