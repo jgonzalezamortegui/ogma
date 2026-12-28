@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Upsert
 import app.ogma.core.model.TranscriptionStatus
 import kotlinx.coroutines.flow.Flow
 
@@ -41,6 +42,15 @@ interface IdeaDao {
         """,
     )
     fun observeInbox(): Flow<InboxStats>
+
+    @Query("SELECT colorIndex FROM inbox WHERE id = 0")
+    fun observeInboxColor(): Flow<Int?>
+
+    @Query("SELECT colorIndex FROM inbox WHERE id = 0")
+    suspend fun inboxColor(): Int?
+
+    @Upsert
+    suspend fun save(inbox: InboxEntity)
 
     @Query("SELECT * FROM ideas WHERE id = :id")
     fun observeIdea(id: Long): Flow<IdeaEntity?>
@@ -102,7 +112,7 @@ interface IdeaDao {
 
     /** Everything, from one moment in time. */
     @Transaction
-    suspend fun everything() = Everything(allIdeas(), allNotes())
+    suspend fun everything() = Everything(allIdeas(), allNotes(), inboxColor())
 
     /** Adds ideas and notes under new ids. [known] says which of the notes' idea ids already exist, and as what. */
     @Transaction
@@ -166,9 +176,9 @@ interface IdeaDao {
 }
 
 @Database(
-    entities = [IdeaEntity::class, NoteEntity::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [IdeaEntity::class, NoteEntity::class, InboxEntity::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class OgmaDatabase : RoomDatabase() {
     abstract fun ideaDao(): IdeaDao

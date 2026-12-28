@@ -109,7 +109,7 @@ class IdeaScreenTest {
     }
 
     @Test fun colorsAreOfferedOnRequestAndPinningToggles() {
-        val chosen = mutableListOf<Int>()
+        val chosen = mutableListOf<Int?>()
         val pins = mutableListOf<Boolean>()
         show({ emptyList() }, IdeaActions(color = { chosen += it }, pin = { pins += it }))
         compose.onNodeWithContentDescription("Gold").assertDoesNotExist()

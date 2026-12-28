@@ -3,6 +3,7 @@ package app.ogma.core.data
 import app.ogma.core.audio.AudioStore
 import app.ogma.core.database.IdeaDao
 import app.ogma.core.database.IdeaEntity
+import app.ogma.core.database.InboxEntity
 import app.ogma.core.database.NoteEntity
 import app.ogma.core.model.Note
 import app.ogma.core.model.TranscriptionStatus
@@ -32,7 +33,12 @@ private const val CONTENTS = "ogma.json"
 private const val RECORDINGS = "recordings/"
 
 @Serializable
-private data class Contents(val format: Int, val ideas: List<SavedIdea> = emptyList(), val notes: List<SavedNote> = emptyList())
+private data class Contents(
+    val format: Int,
+    val ideas: List<SavedIdea> = emptyList(),
+    val notes: List<SavedNote> = emptyList(),
+    val inboxColor: Int? = null,
+)
 
 @Serializable
 private data class SavedIdea(val id: Long, val title: String, val color: Int, val pinned: Boolean, val createdAt: Long)
@@ -84,7 +90,7 @@ class Backup @Inject constructor(
                 }
             }
             zip.putNextEntry(ZipEntry(CONTENTS))
-            zip.write(json.encodeToString(everything.run { Contents(FORMAT, ideas.map { it.save() }, notes.map { it.save() }) }).toByteArray())
+            zip.write(json.encodeToString(everything.run { Contents(FORMAT, ideas.map { it.save() }, notes.map { it.save() }, inboxColor) }).toByteArray())
             zip.closeEntry()
         }
         onProgress(1f)
@@ -114,6 +120,7 @@ class Backup @Inject constructor(
                     }
                 }
                 dao.addAll(newIdeas.map { it.load() }, newNotes, oldIdeas.associate { it.id to ideasHere.getValue(it.createdAt) })
+                contents.inboxColor?.takeIf { here.inboxColor == null }?.let { dao.save(InboxEntity(colorIndex = it)) }
                 Restored(newIdeas.size, newNotes.size)
             } catch (e: Exception) {
                 adopted.forEach { audio.file(it).delete() }

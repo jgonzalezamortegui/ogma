@@ -3,6 +3,7 @@ package app.ogma.feature.ideas
 import app.ogma.core.data.IdeaRepository
 import app.ogma.core.model.IdeaSummary
 import java.lang.reflect.Proxy
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,7 +26,7 @@ class IdeasViewModelTest {
         } as IdeaRepository
         IdeasViewModel(object : IdeaRepository by unused {
             override fun observeSummaries() = summaries
-        })
+        }, CoroutineScope(Dispatchers.Unconfined))
     }
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())

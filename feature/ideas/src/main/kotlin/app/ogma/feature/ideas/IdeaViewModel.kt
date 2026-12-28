@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 class Undoable(val undo: () -> Unit, val expire: () -> Unit = {})
 
 /** A null [idea] is the Inbox. */
-data class IdeaUiState(val idea: Idea?, val notes: List<Note>)
+data class IdeaUiState(val idea: Idea?, val notes: List<Note>, val inboxColor: Int? = null)
 
 /** Edits run in the application scope, so leaving the screen never loses the last words typed. */
 @HiltViewModel(assistedFactory = IdeaViewModel.Factory::class)
@@ -46,6 +46,7 @@ class IdeaViewModel @AssistedInject constructor(
     val state: StateFlow<IdeaUiState?> = combine(
         ideaId?.let(repository::observeIdea) ?: flowOf(null),
         repository.observeNotes(ideaId),
+        if (ideaId == null) repository.observeInboxColor() else flowOf(null),
         ::IdeaUiState,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -56,7 +57,9 @@ class IdeaViewModel @AssistedInject constructor(
     fun retry(noteId: Long) = transcriptions.retry(noteId)
 
     fun rename(title: String) { ideaId?.let { appScope.launch { repository.renameIdea(it, title) } } }
-    fun setColor(index: Int) { ideaId?.let { appScope.launch { repository.setColor(it, index) } } }
+    fun setColor(index: Int?) {
+        appScope.launch { if (ideaId == null) repository.setInboxColor(index) else if (index != null) repository.setColor(ideaId, index) }
+    }
     fun setPinned(pinned: Boolean) { ideaId?.let { appScope.launch { repository.setPinned(it, pinned) } } }
 
     /** Null when there is no recording, or it has gone missing. */

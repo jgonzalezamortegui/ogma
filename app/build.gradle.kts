@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -5,6 +7,10 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// Ogma's own key lives outside of the repository. Without it the release build is simply left unsigned.
+val signing = providers.fileContents(layout.projectDirectory.file("${System.getProperty("user.home")}/ogma-signing/signing.properties"))
+    .asText.orNull?.let { text -> Properties().apply { load(text.reader()) } }
 
 android {
     namespace = "app.ogma"
@@ -16,8 +22,17 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    signingConfigs {
+        if (signing != null) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            keyAlias = signing.getProperty("keyAlias")
+            storePassword = signing.getProperty("password")
+            keyPassword = signing.getProperty("password")
+        }
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

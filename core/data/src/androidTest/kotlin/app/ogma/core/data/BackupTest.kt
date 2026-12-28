@@ -81,6 +81,20 @@ class BackupTest {
         assertEquals("one", a.audio.file(back.audioFile!!).readText())
     }
 
+    @Test fun theInboxColorTravelsButNeverReplacesOne() = runBlocking {
+        val a = Phone("a").apply { fill() }
+        a.repository.setInboxColor(3)
+        assertEquals(3, a.repository.observeSummaries().first().first().inboxColor)
+        val b = Phone("b")
+        b.restore(a.save())
+        assertEquals(3, b.repository.observeInboxColor().first())
+        b.repository.setInboxColor(1)
+        b.restore(a.save())
+        assertEquals(1, b.repository.observeInboxColor().first())
+        b.repository.setInboxColor(null)
+        assertEquals(null, b.repository.observeInboxColor().first())
+    }
+
     @Test fun aTakenFileNameIsNeverOverwritten() = runBlocking {
         val a = Phone("a").apply { fill() }
         val b = Phone("b")

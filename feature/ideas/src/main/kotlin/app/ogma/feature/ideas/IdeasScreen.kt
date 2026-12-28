@@ -1,10 +1,16 @@
 package app.ogma.feature.ideas
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -51,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -78,12 +86,14 @@ import app.ogma.core.designsystem.fadeUnderOrb
 import app.ogma.core.model.IdeaSummary
 import app.ogma.core.model.SearchHit
 import app.ogma.core.model.formatDuration
+import app.ogma.core.model.markdown
 
 @Composable
 fun IdeasRoute(
     onClose: () -> Unit,
     onOpen: (id: Long?, title: String) -> Unit,
     onMore: () -> Unit,
+    onMessage: (text: String, undoable: Undoable?) -> Unit,
     titleModifier: @Composable (Long?) -> Modifier,
     viewModel: IdeasViewModel = hiltViewModel(),
 ) {
@@ -94,6 +104,18 @@ fun IdeasRoute(
         onSearch = viewModel::search,
         onMore = onMore,
         titleModifier = titleModifier,
+        actionsFor = { row ->
+            val context = LocalContext.current
+            val title = row.displayTitle()
+            val deleted = stringResource(if (row.noteCount == 0) R.string.idea_deleted_empty else R.string.idea_deleted)
+            val id = row.idea?.id
+            IdeaActions(
+                color = { index -> viewModel.setColor(id, index) },
+                pin = { pinned -> id?.let { viewModel.setPinned(it, pinned) } },
+                shareIdea = { viewModel.notes(id) { context.shareText(title, markdown(title, it, context::describeRecording)) } },
+                deleteIdea = { id?.let { viewModel.delete(it) { undoable -> onMessage(deleted, undoable) } } },
+            )
+        },
     )
 }
 
@@ -107,6 +129,7 @@ internal fun IdeasScreen(
     onSearch: (String) -> Unit = {},
     onMore: () -> Unit = {},
     titleModifier: @Composable (Long?) -> Modifier = { Modifier },
+    actionsFor: @Composable (IdeaSummary) -> IdeaActions = { IdeaActions() },
 ) {
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
@@ -130,7 +153,7 @@ internal fun IdeasScreen(
                     )
                 } else {
                     SearchField(onSearch)
-                    IdeaLine(state.hits ?: state.rows.map { SearchHit(it, emptyList()) }, state.hits != null, onOpen, titleModifier)
+                    IdeaLine(state.hits ?: state.rows.map { SearchHit(it, emptyList()) }, state.hits != null, onOpen, titleModifier, actionsFor)
                 }
             }
         }
@@ -204,8 +227,13 @@ private fun IdeaLine(
     searching: Boolean,
     onOpen: (Long?, String) -> Unit,
     titleModifier: @Composable (Long?) -> Modifier,
+    actionsFor: @Composable (IdeaSummary) -> IdeaActions,
 ) {
     val list = rememberLazyListState()
+    // The row that was held, by its key. Its actions show under it, one row at a time.
+    var held by rememberSaveable { mutableStateOf<Long?>(null) }
+    BackHandler(rows.any { it.summary.key == held }) { held = null }
+    KeepInSight(list, held)
     var searched by remember { mutableStateOf(searching) }
     LaunchedEffect(searching) {
         // Starting or ending a search shows the top, but coming back from an idea keeps the place.
@@ -224,18 +252,38 @@ private fun IdeaLine(
                     )
                 }
             }
-            itemsIndexed(rows, key = { _, hit -> hit.summary.idea?.id ?: 0L }) { index, hit ->
+            itemsIndexed(rows, key = { _, hit -> hit.summary.key }) { index, hit ->
                 val row = hit.summary
                 IdeaRow(
                     row, hit.marks, index,
                     above = rows.getOrNull(index - 1)?.summary?.color(),
                     below = rows.getOrNull(index + 1)?.summary?.color(),
                     titleModifier = titleModifier(row.idea?.id),
-                    modifier = Modifier.animateItem().clickable { onOpen(row.idea?.id, row.idea?.title.orEmpty()) },
+                    held = held == row.key,
+                    onOpen = { onOpen(row.idea?.id, row.idea?.title.orEmpty()) },
+                    onHold = { held = row.key.takeIf { it != held } },
+                    onDone = { held = null },
+                    actions = actionsFor(row),
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
         if (!LocalReducedMotion.current) WanderingLight(list)
+    }
+}
+
+/** Scrolls along while the held row grows, so its actions never open behind the orb. */
+@Composable
+private fun KeepInSight(list: LazyListState, held: Long?) = LaunchedEffect(held) {
+    if (held == null) return@LaunchedEffect
+    var before: Int? = null
+    snapshotFlow { list.layoutInfo.visibleItemsInfo.find { it.key == held }?.size }.collect { size ->
+        val grew = size != null && before.let { it != null && size > it }
+        before = size
+        val row = list.layoutInfo.visibleItemsInfo.find { it.key == held }
+        if (!grew || row == null) return@collect
+        val hidden = row.offset + row.size - (list.layoutInfo.viewportEndOffset - list.layoutInfo.afterContentPadding)
+        if (hidden > 0) list.scrollBy(hidden.toFloat())
     }
 }
 
@@ -279,15 +327,19 @@ private fun IdeaRow(
     above: Color?,
     below: Color?,
     titleModifier: Modifier,
+    held: Boolean,
+    onOpen: () -> Unit,
+    onHold: () -> Unit,
+    onDone: () -> Unit,
+    actions: IdeaActions,
     modifier: Modifier = Modifier,
 ) {
     val title = row.displayTitle()
     val color = row.color()
     val notes = pluralStringResource(R.plurals.ideas_notes, row.noteCount, row.noteCount)
-    Row(
+    Column(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 112.dp)
             .drawBehind {
                 val x = 22.dp.toPx()
                 // Each idea's color flows into the next one's, so it stays a single line.
@@ -301,58 +353,86 @@ private fun IdeaRow(
                 // The whole list is one line, so it starts and ends like the lines in the old books.
                 if (above == null) drawLineStart(Offset(x, 0f), Offset(0f, 1f), 10.dp.toPx(), color, 0.9f)
                 if (below == null) drawLineEnd(Offset(x, size.height), Offset(x, size.height + 46.dp.toPx()), color.copy(alpha = 0.7f))
-            }
-            .semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            },
     ) {
-        OghamCarving(
-            title,
-            color,
-            Modifier.padding(top = 8.dp).size(44.dp, 96.dp),
-            delayMillis = index.coerceAtMost(8) * 70,
-        )
-        Column(Modifier.weight(1f).padding(vertical = 15.dp), Arrangement.spacedBy(5.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    title,
-                    Modifier.weight(1f).alignByBaseline().then(titleModifier),
-                    color = OgmaColors.Bone,
-                    style = MaterialTheme.typography.titleLarge,
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onLongClickLabel = stringResource(if (held) R.string.ideas_hide_actions else R.string.ideas_show_actions),
+                    onLongClick = onHold,
+                    onClick = onOpen,
                 )
-                if (row.idea?.pinned == true) {
-                    Icon(OgmaIcons.Pin, stringResource(R.string.ideas_pinned), Modifier.align(Alignment.CenterVertically).size(18.dp), color)
+                .heightIn(min = 112.dp)
+                .semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OghamCarving(
+                title,
+                color,
+                Modifier.padding(top = 8.dp).size(44.dp, 96.dp),
+                delayMillis = index.coerceAtMost(8) * 70,
+            )
+            Column(Modifier.weight(1f).padding(vertical = 15.dp), Arrangement.spacedBy(5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        title,
+                        Modifier.weight(1f).alignByBaseline().then(titleModifier),
+                        color = OgmaColors.Bone,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    if (row.idea?.pinned == true) {
+                        Icon(OgmaIcons.Pin, stringResource(R.string.ideas_pinned), Modifier.align(Alignment.CenterVertically).size(18.dp), color)
+                    }
+                    Text(
+                        notes,
+                        Modifier.alignByBaseline(),
+                        color = OgmaColors.Dim,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
-                Text(
-                    notes,
-                    Modifier.alignByBaseline(),
-                    color = OgmaColors.Dim,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                if (row.latestText.isNullOrBlank() && row.latestDurationMs > 0) {
+                    val recording = stringResource(R.string.ideas_recording, formatDuration(row.latestDurationMs))
+                    Row(
+                        Modifier.clearAndSetSemantics { contentDescription = recording },
+                        Arrangement.spacedBy(12.dp),
+                        Alignment.CenterVertically,
+                    ) {
+                        VoiceLine(row.latestLevels, color, Modifier.size(190.dp, 28.dp))
+                        Text(formatDuration(row.latestDurationMs), color = OgmaColors.Mist, style = MaterialTheme.typography.labelMedium)
+                    }
+                } else {
+                    Text(
+                        row.preview().marked(marks),
+                        color = OgmaColors.Mist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            if (row.latestText.isNullOrBlank() && row.latestDurationMs > 0) {
-                val recording = stringResource(R.string.ideas_recording, formatDuration(row.latestDurationMs))
-                Row(
-                    Modifier.clearAndSetSemantics { contentDescription = recording },
-                    Arrangement.spacedBy(12.dp),
-                    Alignment.CenterVertically,
-                ) {
-                    VoiceLine(row.latestLevels, color, Modifier.size(190.dp, 28.dp))
-                    Text(formatDuration(row.latestDurationMs), color = OgmaColors.Mist, style = MaterialTheme.typography.labelMedium)
-                }
-            } else {
-                Text(
-                    row.preview().marked(marks),
-                    color = OgmaColors.Mist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        }
+        AnimatedVisibility(held, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            // Colors stay open to try several. Everything else is done in one touch.
+            val once = IdeaActions(
+                color = actions.color,
+                pin = { onDone(); actions.pin(it) },
+                shareIdea = { onDone(); actions.shareIdea() },
+                deleteIdea = { onDone(); actions.deleteIdea() },
+            )
+            val place = Modifier.padding(start = 60.dp, bottom = 14.dp)
+            when (val idea = row.idea) {
+                null -> InboxTools(color, row.inboxColor, once, place)
+                else -> IdeaTools(color, idea.colorIndex, idea.pinned, once, place)
             }
         }
     }
 }
 
-private fun IdeaSummary.color() = idea?.let { OgmaColors.idea(it.colorIndex) } ?: OgmaColors.Bone
+/** The Inbox has no id. Real ones start at 1. */
+private val IdeaSummary.key: Long get() = idea?.id ?: 0L
+
+private fun IdeaSummary.color() = (idea?.colorIndex ?: inboxColor)?.let(OgmaColors::idea) ?: OgmaColors.Bone
 
 private fun String.marked(marks: List<IntRange>) = AnnotatedString(
     this,

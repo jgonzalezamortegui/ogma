@@ -16,6 +16,8 @@
     <string name="ideas_search">Search your words</string>
     <string name="ideas_search_clear">Clear</string>
     <string name="ideas_not_found">Nothing here says that.</string>
+    <string name="ideas_show_actions">Show actions</string>
+    <string name="ideas_hide_actions">Hide actions</string>
     <string name="ideas_more">Backup and shortcuts</string>
 
     <string name="idea_back">Back</string>
@@ -31,6 +33,7 @@
     <string name="idea_pin">Pin</string>
     <string name="idea_unpin">Unpin</string>
     <string name="idea_share">Share</string>
+    <string name="idea_color_plain">Plain</string>
     <string-array name="idea_colors">
         <item>Verdigris</item>
         <item>Ember</item>

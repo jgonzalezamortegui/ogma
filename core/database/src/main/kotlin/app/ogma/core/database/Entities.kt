@@ -41,6 +41,10 @@ data class NoteEntity(
     val createdAt: Long,
 )
 
+/** What the Inbox itself remembers. A single row, missing until something is chosen. */
+@Entity(tableName = "inbox")
+data class InboxEntity(@PrimaryKey val id: Int = 0, val colorIndex: Int?)
+
 data class IdeaWithStats(
     @Embedded val idea: IdeaEntity,
     val noteCount: Int,
@@ -51,4 +55,4 @@ data class IdeaWithStats(
 
 data class InboxStats(val noteCount: Int, val latestText: String?, val latestDurationMs: Long?, val latestLevels: String?)
 
-class Everything(val ideas: List<IdeaEntity>, val notes: List<NoteEntity>)
+class Everything(val ideas: List<IdeaEntity>, val notes: List<NoteEntity>, val inboxColor: Int?)

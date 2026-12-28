@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,6 +19,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import app.ogma.core.designsystem.OgmaColors
 import app.ogma.core.designsystem.OgmaTheme
@@ -27,6 +31,7 @@ import app.ogma.core.model.IdeaSummary
 import app.ogma.core.model.SearchHit
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -92,6 +97,77 @@ class IdeasScreenTest {
         compose.onNodeWithText("Added 1 idea and 3 notes.").assertIsDisplayed()
         compose.onNodeWithText("Back up everything").performClick()
         assertEquals(1, saves)
+    }
+
+    private fun hold(title: String) = compose.onNodeWithText(title).performTouchInput { longClick() }
+
+    @Test fun holdingAnIdeaShowsItsActionsInPlace() {
+        val done = mutableListOf<String>()
+        val rows = listOf(IdeaSummary(Idea(1, "Lamp", 0, false), 1, "Bright"), IdeaSummary(Idea(2, "Garden", 1, true), 1, "Stones"))
+        compose.setContent {
+            OgmaTheme {
+                IdeasScreen(IdeasUiState.Loaded(rows), {}, { id, _ -> opened += id }, {}, actionsFor = { row ->
+                    val name = row.idea?.title
+                    IdeaActions(
+                        color = { done += "$name color $it" },
+                        pin = { done += "$name pin $it" },
+                        shareIdea = { done += "$name share" },
+                        deleteIdea = { done += "$name delete" },
+                    )
+                })
+            }
+        }
+        compose.onNodeWithText("Color").assertDoesNotExist()
+        hold("Lamp")
+        compose.onNodeWithText("Color").performClick()
+        compose.onNodeWithContentDescription("Gold").performClick()
+        compose.onNodeWithText("Pin").performClick()
+        compose.onNodeWithText("Color").assertDoesNotExist()
+        hold("Lamp")
+        hold("Garden")
+        compose.onNodeWithText("Pin").assertDoesNotExist()
+        compose.onNodeWithText("Unpin").performClick()
+        hold("Garden")
+        compose.onNodeWithText("Share").performClick()
+        hold("Garden")
+        compose.onNodeWithText("Delete idea").performClick()
+        hold("Garden")
+        hold("Garden")
+        compose.onNodeWithText("Share").assertDoesNotExist()
+        assertEquals(listOf("Lamp color 2", "Lamp pin true", "Garden pin false", "Garden share", "Garden delete"), done)
+        assertEquals(emptyList<Long?>(), opened)
+        compose.onNodeWithText("Lamp").performClick()
+        assertEquals(listOf<Long?>(1), opened)
+    }
+
+    @Test fun theInboxHasAColorAndCanBeShared() {
+        var shared = 0
+        val colors = mutableListOf<Int?>()
+        compose.setContent {
+            OgmaTheme { IdeasScreen(IdeasUiState.Loaded(listOf(IdeaSummary(null, 2, "Words"))), {}, { _, _ -> }, {}, actionsFor = { IdeaActions(shareIdea = { shared++ }, color = { colors += it }) }) }
+        }
+        hold("Inbox")
+        compose.onNodeWithText("Delete idea").assertDoesNotExist()
+        compose.onNodeWithText("Pin").assertDoesNotExist()
+        compose.onNodeWithText("Color").performClick()
+        compose.onNodeWithContentDescription("Plain").assertIsSelected()
+        compose.onNodeWithContentDescription("Sky").performClick()
+        compose.onNodeWithContentDescription("Plain").performClick()
+        assertEquals(listOf(3, null), colors)
+        compose.onNodeWithText("Share").performClick()
+        assertEquals(1, shared)
+    }
+
+    @Test fun actionsOfTheLastIdeaOpenAboveTheOrb() {
+        show(List(60) { IdeaSummary(Idea(it + 1L, "Idea $it", it, false), 1, "Words") })
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(59)
+        hold("Idea 59")
+        compose.onNodeWithText("Color").performClick()
+        compose.waitForIdle()
+        val end = compose.onRoot().fetchSemanticsNode().size.height
+        val colors = compose.onNodeWithContentDescription("Gold").fetchSemanticsNode().boundsInRoot
+        val orb = with(compose.density) { 140.dp.toPx() }
+        assertTrue("$colors in $end", colors.bottom <= end - orb)
     }
 
     @Test fun backupIsAlwaysAtHand() {

@@ -14,10 +14,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface ModelState {
     data object Missing : ModelState
@@ -56,6 +58,8 @@ class Transcriptions @Inject constructor(
     /** Starts work whenever a recording joins the queue and the model is there. Call once. */
     fun wake() {
         scope.launch {
+            // Nothing can be running yet, so a note that says so was cut off and would look busy for nothing.
+            repository.failInterruptedTranscriptions()
             var before = 0
             combine(model.ready, repository.observeQueueLength()) { ready, waiting -> if (ready) waiting else 0 }
                 .collect { waiting ->
@@ -77,12 +81,16 @@ class Transcriptions @Inject constructor(
 
     fun retry(noteId: Long) { scope.launch { repository.queueTranscription(noteId) } }
 
-    private fun enqueue() {
+    private suspend fun enqueue() {
         val request = OneTimeWorkRequestBuilder<TranscriptionWorker>()
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
-        // Appending, so a recording that arrives just as the queue empties is never missed.
-        work.enqueueUniqueWork(TRANSCRIBE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        val running = withContext(Dispatchers.IO) { work.getWorkInfosForUniqueWork(TRANSCRIBE).get() }
+            .any { it.state == WorkInfo.State.RUNNING }
+        // Appending, so a recording that arrives just as the queue empties is never missed. But work that was
+        // cut off waits longer each time before Android runs it again, and nothing should wait behind it.
+        val policy = if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+        work.enqueueUniqueWork(TRANSCRIBE, policy, request)
     }
 
     private companion object {

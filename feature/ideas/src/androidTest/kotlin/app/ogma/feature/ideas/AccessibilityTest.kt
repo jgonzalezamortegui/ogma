@@ -8,7 +8,9 @@ import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import app.ogma.core.designsystem.OgmaColors
 import app.ogma.core.designsystem.OgmaTheme
@@ -55,5 +57,9 @@ class AccessibilityTest {
             IdeaSummary(Idea(it + 1L, "Idea $it", it, pinned = it == 0), 2, "Some words".takeIf { _ -> it != 1 }, 3_000, "0f8")
         }
         check { IdeasScreen(IdeasUiState.Loaded(rows), {}, { _, _ -> }, {}) }
+        compose.onNodeWithText("Idea 1").performTouchInput { longClick() }
+        compose.onNodeWithText("Color").performClick()
+        compose.waitForIdle()
+        compose.onRoot().tryPerformAccessibilityChecks()
     }
 }

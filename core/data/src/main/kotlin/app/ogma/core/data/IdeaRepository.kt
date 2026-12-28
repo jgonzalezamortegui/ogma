@@ -4,6 +4,7 @@ import app.ogma.core.audio.AudioStore
 import app.ogma.core.audio.AudioSummary
 import app.ogma.core.database.IdeaDao
 import app.ogma.core.database.IdeaEntity
+import app.ogma.core.database.InboxEntity
 import app.ogma.core.database.NoteEntity
 import app.ogma.core.model.Idea
 import app.ogma.core.model.IdeaSummary
@@ -37,6 +38,10 @@ interface IdeaRepository {
     suspend fun renameIdea(id: Long, title: String)
     suspend fun setColor(id: Long, colorIndex: Int)
     suspend fun setPinned(id: Long, pinned: Boolean)
+
+    /** Null while the Inbox is plain. */
+    fun observeInboxColor(): Flow<Int?>
+    suspend fun setInboxColor(colorIndex: Int?)
 
     /** The idea's notes move to the Inbox. */
     suspend fun deleteIdea(id: Long): DeletedIdea?
@@ -75,10 +80,10 @@ class OfflineIdeaRepository @Inject constructor(
     private val audio: AudioStore,
 ) : IdeaRepository {
     override fun observeSummaries(): Flow<List<IdeaSummary>> =
-        combine(dao.observeInbox(), dao.observeIdeas()) { inbox, ideas ->
+        combine(dao.observeInbox(), dao.observeIdeas(), dao.observeInboxColor()) { inbox, ideas, inboxColor ->
             buildList {
                 if (inbox.noteCount > 0) {
-                    add(IdeaSummary(null, inbox.noteCount, inbox.latestText, inbox.latestDurationMs ?: 0, inbox.latestLevels.orEmpty()))
+                    add(IdeaSummary(null, inbox.noteCount, inbox.latestText, inbox.latestDurationMs ?: 0, inbox.latestLevels.orEmpty(), inboxColor))
                 }
                 ideas.mapTo(this) {
                     IdeaSummary(it.idea.toModel(), it.noteCount, it.latestText, it.latestDurationMs ?: 0, it.latestLevels.orEmpty())
@@ -86,8 +91,9 @@ class OfflineIdeaRepository @Inject constructor(
             }
         }
 
-    override fun search(query: String) = combine(dao.observeAllIdeas(), dao.observeAllNotes()) { ideas, notes ->
+    override fun search(query: String) = combine(dao.observeAllIdeas(), dao.observeAllNotes(), dao.observeInboxColor()) { ideas, notes, inboxColor ->
         search(query, ideas.map { it.toModel() }, notes.map { it.toModel() })
+            .map { if (it.summary.idea == null) it.copy(summary = it.summary.copy(inboxColor = inboxColor)) else it }
     }.flowOn(Dispatchers.Default)
 
     override fun observeIdea(id: Long) = dao.observeIdea(id).map { it?.toModel() }
@@ -98,6 +104,8 @@ class OfflineIdeaRepository @Inject constructor(
     override suspend fun renameIdea(id: Long, title: String) = dao.rename(id, title)
     override suspend fun setColor(id: Long, colorIndex: Int) = dao.setColor(id, colorIndex)
     override suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
+    override fun observeInboxColor() = dao.observeInboxColor()
+    override suspend fun setInboxColor(colorIndex: Int?) = dao.save(InboxEntity(colorIndex = colorIndex))
 
     override suspend fun deleteIdea(id: Long): DeletedIdea? {
         val idea = dao.observeIdea(id).first() ?: return null

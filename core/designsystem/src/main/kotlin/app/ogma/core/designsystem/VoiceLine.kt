@@ -50,7 +50,8 @@ fun Density.voicePlace(x: Float, width: Int): Float =
  *
  * While [active], what was heard burns in [light], a flame marks the place, and the strokes around it
  * swell. With [onPage] the page darkens behind it, as if the ink opened a window into the night.
- * [progress] is read while drawing, so playing never recomposes anything.
+ * While [casting], a light crosses the line again and again and carves its strokes anew each time, as
+ * if it were looking for the right ones. [progress] is read while drawing, so playing never recomposes anything.
  */
 @Composable
 fun VoiceLine(
@@ -62,20 +63,28 @@ fun VoiceLine(
     onPage: Boolean = false,
     active: Boolean = false,
     playing: Boolean = false,
+    casting: Boolean = false,
     progress: () -> Float = { 0f },
 ) {
     val reduced = LocalReducedMotion.current
     val target by rememberUpdatedState(progress)
-    val glow by animateFloatAsState(if (active) 1f else 0f, tween(450), label = "glow")
+    val enchanted = casting && !active
+    val glow by animateFloatAsState(if (active || casting) 1f else 0f, tween(450), label = "glow")
+    val spell by animateFloatAsState(if (enchanted) 1f else 0f, tween(450), label = "spell")
     var head by remember { mutableFloatStateOf(progress()) }
     var time by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(active, playing, reduced) {
-        if (!active) return@LaunchedEffect
+    LaunchedEffect(active, playing, enchanted, reduced) {
+        if (!active && !enchanted) return@LaunchedEffect
         // The player reports a few times a second. Following it frame by frame makes the light glide.
         var last = withInfiniteAnimationFrameNanos { it }
         while (true) withInfiniteAnimationFrameNanos { now ->
             val dt = ((now - last) / 1e9f).coerceAtMost(0.05f)
             last = now
+            if (enchanted) {
+                if (!reduced) time += dt
+                head = if (reduced) 1f else time / SPELL % 1f
+                return@withInfiniteAnimationFrameNanos
+            }
             val gap = target() - head
             head += if (reduced || abs(gap) > 0.12f) gap else gap * (dt * 16f).coerceAtMost(1f)
             if (playing && !reduced) time += dt
@@ -116,7 +125,7 @@ fun VoiceLine(
                     lineTo(x, line(x))
                 }
             }
-// Follows the same wobble as the rest of the line, so nobody sees where it begins.
+            // Follows the same wobble as the rest of the line, so nobody sees where it begins.
             val tail = Path().apply {
                 val points = (0..8).map { start + run + (size.width - start - run) * it / 8f }
                 fun half(index: Int) = 0.9.dp.toPx() * (1 - index / 8f)
@@ -129,6 +138,10 @@ fun VoiceLine(
                 val end = size.width * cut.value
                 val at = start + head * run
                 val rest = 1 - glow
+                val still = spell == 0f || reduced
+                // The light rises at the start of the line and goes out at its end, so it never jumps.
+                val flare = if (still) 1f else 1 - spell + spell * (minOf(head, 1 - head) * 9f).coerceAtMost(1f)
+                val round = if (still) 0 else (time / SPELL).toInt()
                 if (onPage && glow > 0f) drawNight(night, nightBrush, glow)
                 clipRect(right = end, top = -size.height, bottom = 2 * size.height) {
                     if (rest > 0f) {
@@ -141,16 +154,17 @@ fun VoiceLine(
                         drawPath(curls, lit, glow, thin)
                         drawPath(stem, light, 0.4f * glow, thin)
                         drawPath(tail, light, 0.4f * glow)
-                        clipRect(right = at, top = 0f, bottom = size.height) { drawPath(stem, lit, glow, thin) }
+                        clipRect(right = at, top = 0f, bottom = size.height) { drawPath(stem, lit, glow * (1 - 0.7f * spell), thin) }
                     }
                 }
-                strokes.forEachIndexed { index, kind ->
-                    if (kind == null) return@forEachIndexed
+                strokes.forEachIndexed { index, written ->
+                    if (written == null) return@forEachIndexed
                     val x = start + gap * (index + 0.5f)
+                    val kind = if (still) written else written.recarved(if (x < at) round + 1 else round, index)
                     val grown = ((end - x) / (size.width * 0.18f) + if (cut.value >= 1f) 1f else 0f).coerceIn(0f, 1f)
                     if (grown == 0f) return@forEachIndexed
                     val distance = (x - at) / (gap * 3.2f)
-                    val near = exp(-distance * distance) * glow
+                    val near = exp(-distance * distance) * glow * flare
                     val ripple = 1f + near * (0.28f + 0.14f * sin(time * 9f - abs(x - at) / gap))
                     val reach = ((least + (most - least) * shape[index]) * ripple).coerceAtMost(middle) * grown
                     val (above, below, lean) = when (kind) {
@@ -165,7 +179,9 @@ fun VoiceLine(
                     // The pen runs drier on some strokes than on others.
                     if (rest > 0f) drawLine(color, first, last, width, StrokeCap.Round, alpha = (0.92f - 0.16f * (index * 7 % 5) / 4f) * rest)
                     if (glow > 0f) {
-                        val passed = ((at - x) / gap + 0.5f).coerceIn(0f, 1f) * glow
+                        // Behind a spell the strokes cool down again.
+                        val cooled = if (still) 1f else 1 - spell * (1 - exp(-(at - x).coerceAtLeast(0f) / (run * 0.22f)) * flare)
+                        val passed = ((at - x) / gap + 0.5f).coerceIn(0f, 1f) * glow * cooled
                         drawLine(light, first, last, width, StrokeCap.Round, alpha = 0.45f * glow)
                         if (passed > 0f) {
                             drawLine(light, first, last, width * 2.8f, StrokeCap.Round, alpha = (0.16f + 0.2f * near) * passed)
@@ -173,17 +189,21 @@ fun VoiceLine(
                         }
                     }
                 }
-                if (glow > 0f) {
+                if (glow > 0f && !(enchanted && reduced)) {
                     val flame = Offset(at, line(at))
-                    if (playing && !reduced) drawSparks(flame, light, time, glow)
+                    if ((playing || !still) && !reduced) drawSparks(flame, light, time, glow * flare)
                     val halo = 13.dp.toPx() * (1f + if (playing) 0.12f * sin(time * 5f) else 0f)
-                    drawCircle(Brush.radialGradient(listOf(lit.copy(alpha = 0.7f), Color.Transparent), flame, halo), halo, flame, alpha = glow)
-                    drawCircle(OgmaColors.Bone, 3.4.dp.toPx(), flame, alpha = glow)
+                    drawCircle(Brush.radialGradient(listOf(lit.copy(alpha = 0.7f), Color.Transparent), flame, halo), halo, flame, alpha = glow * flare)
+                    drawCircle(OgmaColors.Bone, 3.4.dp.toPx(), flame, alpha = glow * flare)
                 }
             }
         },
     )
 }
+
+/** Another stroke in the same place. Every round of a spell carves a different one. */
+private fun StrokeKind.recarved(round: Int, index: Int): StrokeKind =
+    if (round == 0) this else StrokeKind.entries[(ordinal + round * (1 + index % 3)) % StrokeKind.entries.size]
 
 /** The page burns away behind the line. [shader] is a [NIGHT_SHADER]. */
 private fun DrawScope.drawNight(shader: RuntimeShader, brush: Brush, alpha: Float) {

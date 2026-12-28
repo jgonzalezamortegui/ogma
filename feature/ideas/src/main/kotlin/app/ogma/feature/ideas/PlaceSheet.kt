@@ -1,5 +1,9 @@
 package app.ogma.feature.ideas
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,6 +48,8 @@ import app.ogma.core.data.IdeaRepository
 import app.ogma.core.designsystem.EmergingText
 import app.ogma.core.designsystem.OgmaColors
 import app.ogma.core.designsystem.OgmaIcons
+import app.ogma.core.designsystem.VoiceLine
+import app.ogma.core.designsystem.enchanted
 import app.ogma.core.model.IdeaSummary
 import app.ogma.core.model.Note
 import app.ogma.core.model.TranscriptionStatus
@@ -133,6 +140,13 @@ internal fun PlaceSheet(
             // Only words that arrive while watching emerge. Ones already there are simply shown.
             var watched by remember { mutableStateOf(false) }
             if (note != null && text.isBlank()) watched = true
+            val searching = awaited && model == ModelState.Ready && text.isBlank()
+            AnimatedVisibility(searching, enter = EnterTransition.None, exit = fadeOut() + shrinkVertically()) {
+                VoiceLine(
+                    note?.levels.orEmpty(), OgmaColors.Dim, Modifier.padding(top = 10.dp).fillMaxWidth().height(48.dp),
+                    light = OgmaColors.Verdigris, casting = true,
+                )
+            }
             val line = Modifier.padding(top = 10.dp, bottom = 14.dp)
             if (watched && text.isNotBlank()) {
                 EmergingText(text, OgmaColors.Mist, MaterialTheme.typography.bodyLarge, line, maxLines = 3)
@@ -140,11 +154,11 @@ internal fun PlaceSheet(
                 when {
                     note == null -> ""
                     text.isNotBlank() -> text
-                    awaited && model == ModelState.Ready -> stringResource(R.string.place_finding)
+                    searching -> stringResource(R.string.place_finding)
                     justRecorded -> stringResource(R.string.place_saved, formatDuration(note.durationMs))
                     else -> stringResource(R.string.ideas_recording, formatDuration(note.durationMs))
                 },
-                line,
+                line.enchanted(searching, OgmaColors.Verdigris),
                 color = OgmaColors.Mist,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 3,

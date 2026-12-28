@@ -17,6 +17,8 @@ data class IdeaSummary(
     val latestDurationMs: Long = 0,
     /** The shape of the latest note, empty when it was typed. */
     val latestLevels: String = "",
+    /** Only for the Inbox, and null until one is chosen. */
+    val inboxColor: Int? = null,
 )
 
 /** Typed notes have no recording, so they are [Ready] from the start. */

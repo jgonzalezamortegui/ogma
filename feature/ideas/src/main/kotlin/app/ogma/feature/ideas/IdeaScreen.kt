@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,8 +79,11 @@ import app.ogma.core.designsystem.OgmaColors
 import app.ogma.core.designsystem.OgmaIcons
 import app.ogma.core.designsystem.PlainIconButton
 import app.ogma.core.designsystem.QuietButton
+import app.ogma.core.designsystem.RoomToWrite
 import app.ogma.core.designsystem.VoiceLine
 import app.ogma.core.designsystem.VellumPage
+import app.ogma.core.designsystem.enchanted
+import app.ogma.core.designsystem.orbPadding
 import app.ogma.core.designsystem.voicePlace
 import app.ogma.core.model.Note
 import app.ogma.core.model.TranscriptionStatus
@@ -118,9 +120,9 @@ fun IdeaRoute(
     IdeaScreen(
         isInbox = ideaId == null,
         title = title,
-        colorIndex = state?.idea?.colorIndex ?: 0,
+        colorIndex = if (ideaId == null) state?.inboxColor else state?.idea?.colorIndex ?: 0,
         pinned = state?.idea?.pinned == true,
-        color = state?.idea?.let { OgmaColors.idea(it.colorIndex) } ?: if (ideaId == null) OgmaColors.Bone else OgmaColors.Verdigris,
+        color = (state?.idea?.colorIndex ?: state?.inboxColor)?.let(OgmaColors::idea) ?: if (ideaId == null) OgmaColors.Bone else OgmaColors.Verdigris,
         notes = state?.notes,
         playback = { playback },
         model = model,
@@ -160,7 +162,8 @@ internal class IdeaActions(
     val back: () -> Unit = {},
     val rename: (String) -> Unit = {},
     val deleteIdea: () -> Unit = {},
-    val color: (Int) -> Unit = {},
+    /** Null takes the color away, which only the Inbox allows. */
+    val color: (Int?) -> Unit = {},
     val pin: (Boolean) -> Unit = {},
     val shareIdea: () -> Unit = {},
     val shareNote: (Note, String) -> Unit = { _, _ -> },
@@ -187,14 +190,14 @@ internal fun IdeaScreen(
     focusedNote: Long? = null,
     onFocused: () -> Unit = {},
     titleModifier: Modifier = Modifier,
-    colorIndex: Int = 0,
+    colorIndex: Int? = null,
     pinned: Boolean = false,
 ) {
     val light by animateColorAsState(color, tween(600), label = "idea light")
-    val ink by animateColorAsState(if (isInbox) OgmaColors.Ink else OgmaColors.ink(colorIndex), tween(600), label = "idea ink")
+    val ink by animateColorAsState(colorIndex?.let(OgmaColors::ink) ?: OgmaColors.Ink, tween(600), label = "idea ink")
     val list = rememberLazyListState()
     val offered = notes?.any { it.status == TranscriptionStatus.Pending } == true && model != ModelState.Ready
-    val before = 1 + (if (isInbox) 0 else 1) + (if (offered) 1 else 0)
+    val before = 2 + (if (offered) 1 else 0)
     // A new note may start outside of what is visible, and only a visible one can take the keyboard.
     // The page moves first. Focus scrolls by itself as well, and would stop it halfway.
     var arrived by remember { mutableStateOf<Long?>(null) }
@@ -214,39 +217,44 @@ internal fun IdeaScreen(
             QuietButton(stringResource(R.string.idea_write), OgmaColors.Verdigris, icon = OgmaIcons.Write, onClick = actions.write)
         }
         VellumPage(list, { light }, Modifier.fillMaxSize()) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                list,
-                contentPadding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 170.dp),
-            ) {
-                item(key = "title") {
-                    if (isInbox) {
-                        Text(
-                            stringResource(R.string.ideas_inbox),
-                            titleModifier.padding(top = 24.dp, bottom = 14.dp).semantics { heading() },
-                            color = OgmaColors.Ink,
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
-                    } else {
-                        SavedTextField(
-                            value = title,
-                            onSave = actions.rename,
-                            hint = stringResource(R.string.idea_name_hint),
-                            label = stringResource(R.string.idea_title_label),
-                            style = MaterialTheme.typography.headlineMedium,
-                            modifier = titleModifier.fillMaxWidth().padding(top = 24.dp, bottom = 4.dp),
-                        )
+            RoomToWrite {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    list,
+                    contentPadding = orbPadding(170.dp, start = 32.dp, end = 32.dp),
+                ) {
+                    item(key = "title") {
+                        if (isInbox) {
+                            Text(
+                                stringResource(R.string.ideas_inbox),
+                                titleModifier.padding(top = 24.dp, bottom = 14.dp).semantics { heading() },
+                                color = OgmaColors.Ink,
+                                style = MaterialTheme.typography.headlineMedium,
+                            )
+                        } else {
+                            SavedTextField(
+                                value = title,
+                                onSave = actions.rename,
+                                hint = stringResource(R.string.idea_name_hint),
+                                label = stringResource(R.string.idea_title_label),
+                                style = MaterialTheme.typography.headlineMedium,
+                                modifier = titleModifier.fillMaxWidth().padding(top = 24.dp, bottom = 4.dp),
+                            )
+                        }
                     }
-                }
-                if (!isInbox) item(key = "tools") { IdeaTools(ink, colorIndex, pinned, actions, Modifier.padding(bottom = 14.dp)) }
-                if (offered) item(key = "offer") { ModelOffer(model, actions.download, onPage = true) }
-                if (notes?.isEmpty() == true) {
-                    item(key = "empty") {
-                        Text(stringResource(R.string.idea_empty), color = OgmaColors.InkSoft, style = MaterialTheme.typography.bodyLarge)
+                    item(key = "tools") {
+                        val space = Modifier.padding(bottom = 14.dp)
+                        if (isInbox) InboxTools(ink, colorIndex, actions, space, onPage = true) else IdeaTools(ink, colorIndex ?: 0, pinned, actions, space, onPage = true)
                     }
-                }
-                items(notes.orEmpty(), key = { it.id }) { note ->
-                    NoteItem(note, ink, light, playback, actions, model, note.id == focusedNote && note.id == arrived, onFocused, Modifier.animateItem())
+                    if (offered) item(key = "offer") { ModelOffer(model, actions.download, onPage = true) }
+                    if (notes?.isEmpty() == true) {
+                        item(key = "empty") {
+                            Text(stringResource(R.string.idea_empty), color = OgmaColors.InkSoft, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                    items(notes.orEmpty(), key = { it.id }) { note ->
+                        NoteItem(note, ink, light, playback, actions, model, note.id == focusedNote && note.id == arrived, onFocused, Modifier.animateItem())
+                    }
                 }
             }
         }
@@ -274,9 +282,10 @@ private fun NoteItem(
             onFocused()
         }
     }
+    val searching = note.status == TranscriptionStatus.Running
     Column(modifier.fillMaxWidth().padding(bottom = 20.dp)) {
         if (note.audioFile != null) {
-            PlayLine(note, shown, ink, light, playback, actions)
+            PlayLine(note, shown, ink, light, playback, actions, searching)
         } else {
             VoiceLine("", ink, Modifier.fillMaxWidth().height(40.dp), words = shown)
         }
@@ -284,7 +293,8 @@ private fun NoteItem(
             value = note.text,
             onSave = { actions.setText(note.id, it) },
             hint = stringResource(note.hint(model)),
-            enabled = note.status != TranscriptionStatus.Running,
+            enabled = !searching,
+            hintModifier = Modifier.enchanted(searching, ink),
             label = stringResource(R.string.note_text_label),
             style = MaterialTheme.typography.bodyLarge,
             onShown = { shown = it },
@@ -316,7 +326,7 @@ private fun Note.hint(model: ModelState): Int = when {
 
 /** Play it, or touch the wave anywhere to hear it from there. */
 @Composable
-private fun PlayLine(note: Note, words: String, ink: Color, light: Color, playback: () -> Playback?, actions: IdeaActions) {
+private fun PlayLine(note: Note, words: String, ink: Color, light: Color, playback: () -> Playback?, actions: IdeaActions, searching: Boolean) {
     val mine by remember(note.id) { derivedStateOf { playback()?.takeIf { it.noteId == note.id }?.playing } }
     val active = mine != null
     val playing = mine == true
@@ -354,6 +364,7 @@ private fun PlayLine(note: Note, words: String, ink: Color, light: Color, playba
             onPage = true,
             active = active || dragged != null,
             playing = playing,
+            casting = searching,
             progress = progress,
         )
         Text(
@@ -402,6 +413,7 @@ private fun SavedTextField(
     onShown: (String) -> Unit = {},
     enabled: Boolean = true,
     inset: Dp = 0.dp,
+    hintModifier: Modifier = Modifier,
 ) {
     val field = rememberTextFieldState(value)
     val save by rememberUpdatedState(onSave)
@@ -441,7 +453,7 @@ private fun SavedTextField(
             val arriving = emerging
             // Space inside of the field, not around it, so all of it can be touched.
             Box(Modifier.padding(vertical = inset)) {
-                if (field.text.isEmpty()) Text(hint, color = OgmaColors.InkSoft, style = style)
+                if (field.text.isEmpty()) Text(hint, hintModifier, color = OgmaColors.InkSoft, style = style)
                 Box(Modifier.alpha(if (arriving == null) 1f else 0f)) { inner() }
                 if (arriving != null) EmergingText(arriving, OgmaColors.Ink, style, onDone = { emerging = null })
             }

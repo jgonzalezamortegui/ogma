@@ -59,6 +59,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import app.ogma.core.audio.RecorderState
 import app.ogma.core.designsystem.OgmaColors
+import app.ogma.core.designsystem.orbPadding
 import app.ogma.core.designsystem.OrbPose
 import app.ogma.core.designsystem.OrbStage
 import app.ogma.feature.ideas.IdeaRoute
@@ -266,6 +267,7 @@ fun OgmaApp(viewModel: OgmaViewModel = hiltViewModel()) {
                                     onClose = back,
                                     onOpen = { id, title -> if (backStack.last() == Ideas) backStack.add(IdeaKey(id, title)) },
                                     onMore = { if (backStack.last() == Ideas) backStack.add(More) },
+                                    onMessage = ::message,
                                     titleModifier = { glidingTitle(it) },
                                 )
                             }
@@ -292,7 +294,7 @@ fun OgmaApp(viewModel: OgmaViewModel = hiltViewModel()) {
             }
         }
         Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp)) {
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(orbPadding(104.dp))) {
                 Snackbar(
                     it,
                     shape = RoundedCornerShape(18.dp),
