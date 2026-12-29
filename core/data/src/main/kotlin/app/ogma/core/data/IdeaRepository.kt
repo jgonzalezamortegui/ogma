@@ -8,6 +8,7 @@ import app.ogma.core.database.InboxEntity
 import app.ogma.core.database.NoteEntity
 import app.ogma.core.model.Idea
 import app.ogma.core.model.IdeaSummary
+import app.ogma.core.model.MelodySettings
 import app.ogma.core.model.Note
 import app.ogma.core.model.SearchHit
 import app.ogma.core.model.TranscriptionStatus
@@ -50,6 +51,12 @@ interface IdeaRepository {
     suspend fun addRecording(fileName: String, summary: AudioSummary, ideaId: Long?): Long
     suspend fun addTypedNote(ideaId: Long?): Long
     suspend fun setText(noteId: Long, text: String)
+
+    /** Null makes it a voice note again, and it waits for words if it never had any. */
+    suspend fun setMelody(noteId: Long, settings: MelodySettings?)
+
+    /** For a recording that was just made: what was transcribed meanwhile are words imagined in the singing. */
+    suspend fun startMelody(noteId: Long)
     suspend fun place(noteId: Long, ideaId: Long?)
     suspend fun placeInNewIdea(noteId: Long): Long
 
@@ -83,10 +90,10 @@ class OfflineIdeaRepository @Inject constructor(
         combine(dao.observeInbox(), dao.observeIdeas(), dao.observeInboxColor()) { inbox, ideas, inboxColor ->
             buildList {
                 if (inbox.noteCount > 0) {
-                    add(IdeaSummary(null, inbox.noteCount, inbox.latestText, inbox.latestDurationMs ?: 0, inbox.latestLevels.orEmpty(), inboxColor))
+                    add(IdeaSummary(null, inbox.noteCount, inbox.latestText, inbox.latestDurationMs ?: 0, inbox.latestLevels.orEmpty(), inboxColor, inbox.latestIsMelody == true))
                 }
                 ideas.mapTo(this) {
-                    IdeaSummary(it.idea.toModel(), it.noteCount, it.latestText, it.latestDurationMs ?: 0, it.latestLevels.orEmpty())
+                    IdeaSummary(it.idea.toModel(), it.noteCount, it.latestText, it.latestDurationMs ?: 0, it.latestLevels.orEmpty(), latestIsMelody = it.latestIsMelody == true)
                 }
             }
         }
@@ -132,6 +139,16 @@ class OfflineIdeaRepository @Inject constructor(
         dao.insert(NoteEntity(ideaId = ideaId, text = "", createdAt = System.currentTimeMillis()))
 
     override suspend fun setText(noteId: Long, text: String) = dao.setText(noteId, text)
+
+    override suspend fun setMelody(noteId: Long, settings: MelodySettings?) =
+        settings?.safe().let { dao.setMelody(noteId, it?.string, it?.hold) }
+
+    override suspend fun startMelody(noteId: Long) {
+        // In this order, or the words could arrive in between.
+        setMelody(noteId, MelodySettings())
+        dao.forgetTranscript(noteId)
+    }
+
     override suspend fun place(noteId: Long, ideaId: Long?) = dao.place(listOf(noteId), ideaId)
 
     override suspend fun placeInNewIdea(noteId: Long) =
@@ -176,4 +193,4 @@ class OfflineIdeaRepository @Inject constructor(
 }
 
 internal fun IdeaEntity.toModel() = Idea(id, title, colorIndex, pinned)
-internal fun NoteEntity.toModel() = Note(id, ideaId, text, audioFile, durationMs, levels, status)
+internal fun NoteEntity.toModel() = Note(id, ideaId, text, audioFile, durationMs, levels, status, melody)

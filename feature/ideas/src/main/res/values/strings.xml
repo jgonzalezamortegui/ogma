@@ -6,6 +6,7 @@
     <string name="ideas_no_notes">No notes yet</string>
     <string name="ideas_unnamed">New idea</string>
     <string name="ideas_recording">Recording, %1$s</string>
+    <string name="ideas_melody">Melody, %1$s</string>
     <string name="ideas_blank_note">Empty note</string>
     <string name="ideas_pinned">Pinned</string>
     <plurals name="ideas_notes">
@@ -49,6 +50,28 @@
     <string name="note_running_hint">Finding the words…</string>
     <string name="note_failed_hint">The words couldn\'t be found. You can write here.</string>
     <string name="note_silent_hint">No words heard. You can write here.</string>
+    <string name="note_melody_hint">Add details: the key, the words, where it goes…</string>
+    <string name="note_to_melody">Make it a melody</string>
+    <string name="note_to_voice">Make it a voice note</string>
+    <string name="melody_harp">Harp</string>
+    <string name="melody_voice">My voice</string>
+    <string name="melody_adjust">Adjust</string>
+    <string name="melody_string">String under the harp</string>
+    <string name="melody_string_less">Harp only</string>
+    <string name="melody_string_more">Strong</string>
+    <string name="melody_detail">Detail</string>
+    <string name="melody_detail_less">More short notes</string>
+    <string name="melody_detail_more">Longer notes</string>
+    <string name="melody_reset">Reset</string>
+    <string name="melody_none">No notes were found here. You can still play your voice.</string>
+    <plurals name="melody_notes">
+        <item quantity="one">%d note found</item>
+        <item quantity="other">%d notes found</item>
+    </plurals>
+    <string name="melody_share_midi">MIDI file</string>
+    <string name="melody_share_harp">Harp and string</string>
+    <string name="melody_share_voice">My voice</string>
+    <string name="melody_share_text">The text</string>
     <string name="note_retry">Try again</string>
     <string name="model_offer">Ogma can write down what you say, in English or Spanish. It needs one download of %1$d MB. After that it works offline, and your voice never leaves this phone.</string>
     <string name="model_download">Download</string>
@@ -67,6 +90,9 @@
 
     <string name="place_title">Where does this belong?</string>
     <string name="place_saved">Saved. Recording, %1$s</string>
+    <string name="place_saved_melody">Saved. Melody, %1$s</string>
+    <string name="place_voice">Voice note</string>
+    <string name="place_melody">Melody</string>
     <string name="place_finding">Saved. Finding the words…</string>
     <string name="place_new">A new idea</string>
     <string name="place_later">Decide later</string>

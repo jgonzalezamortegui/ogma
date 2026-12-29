@@ -23,7 +23,9 @@ interface IdeaDao {
             (SELECT durationMs FROM notes WHERE ideaId = ideas.id
                 ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestDurationMs,
             (SELECT levels FROM notes WHERE ideaId = ideas.id
-                ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestLevels
+                ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestLevels,
+            (SELECT melody_string IS NOT NULL FROM notes WHERE ideaId = ideas.id
+                ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestIsMelody
         FROM ideas ORDER BY pinned DESC, createdAt DESC, id DESC
         """,
     )
@@ -37,7 +39,9 @@ interface IdeaDao {
             (SELECT durationMs FROM notes WHERE ideaId IS NULL
                 ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestDurationMs,
             (SELECT levels FROM notes WHERE ideaId IS NULL
-                ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestLevels
+                ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestLevels,
+            (SELECT melody_string IS NOT NULL FROM notes WHERE ideaId IS NULL
+                ORDER BY createdAt DESC, id DESC LIMIT 1) AS latestIsMelody
         FROM notes WHERE ideaId IS NULL
         """,
     )
@@ -121,10 +125,28 @@ interface IdeaDao {
         notes.forEach { note -> insert(note.copy(id = 0, ideaId = note.ideaId?.let(ids::get))) }
     }
 
-    @Query("SELECT COUNT(*) FROM notes WHERE audioFile IS NOT NULL AND status = 'Pending'")
+    /** A melody keeps the status it had. If it never was transcribed, it waits again once it is a voice note. */
+    @Query(
+        """
+        UPDATE notes SET melody_string = :string, melody_hold = :hold,
+            status = CASE status WHEN 'Running' THEN 'Pending' ELSE status END
+        WHERE id = :id
+        """,
+    )
+    suspend fun setMelody(id: Long, string: Float?, hold: Float?)
+
+    @Query("UPDATE notes SET text = '', status = 'Pending' WHERE id = :id")
+    suspend fun forgetTranscript(id: Long)
+
+    @Query("SELECT COUNT(*) FROM notes WHERE audioFile IS NOT NULL AND status = 'Pending' AND melody_string IS NULL")
     fun observePendingCount(): Flow<Int>
 
-    @Query("SELECT * FROM notes WHERE audioFile IS NOT NULL AND status = 'Pending' ORDER BY createdAt DESC, id DESC LIMIT 1")
+    @Query(
+        """
+        SELECT * FROM notes WHERE audioFile IS NOT NULL AND status = 'Pending' AND melody_string IS NULL
+        ORDER BY createdAt DESC, id DESC LIMIT 1
+        """,
+    )
     suspend fun nextPending(): NoteEntity?
 
     @Query("UPDATE notes SET status = :status WHERE id = :id")
@@ -133,14 +155,14 @@ interface IdeaDao {
     @Query("UPDATE notes SET status = 'Failed' WHERE status = 'Running'")
     suspend fun failRunning()
 
-    /** Words typed while waiting are kept, with the transcript after them. */
+    /** Words typed while waiting are kept, with the transcript after them. A melody takes none. */
     @Query(
         """
         UPDATE notes SET status = 'Ready', text = CASE
             WHEN TRIM(text) = '' THEN :transcript
             WHEN :transcript = '' THEN text
             ELSE text || char(10) || char(10) || :transcript END
-        WHERE id = :id
+        WHERE id = :id AND melody_string IS NULL
         """,
     )
     suspend fun addTranscript(id: Long, transcript: String)
@@ -151,7 +173,7 @@ interface IdeaDao {
     @Transaction
     suspend fun finishTranscription(noteId: Long, transcript: String, title: String) {
         addTranscript(noteId, transcript)
-        note(noteId)?.ideaId?.let { nameIfBlank(it, title) }
+        note(noteId)?.takeIf { it.melody == null }?.ideaId?.let { nameIfBlank(it, title) }
     }
 
     @Query("DELETE FROM notes WHERE audioFile IS NULL AND TRIM(text) = ''")
@@ -177,8 +199,8 @@ interface IdeaDao {
 
 @Database(
     entities = [IdeaEntity::class, NoteEntity::class, InboxEntity::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class OgmaDatabase : RoomDatabase() {
     abstract fun ideaDao(): IdeaDao

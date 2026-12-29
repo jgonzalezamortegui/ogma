@@ -36,12 +36,32 @@ private fun RandomAccessFile.finishHeader() {
     write(header((data - data % BYTES_PER_SAMPLE).toInt()))
 }
 
-private fun header(dataSize: Int): ByteArray = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN)
+private fun header(dataSize: Int, rate: Int = SAMPLE_RATE): ByteArray = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN)
     .put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVEfmt ".toByteArray())
     .putInt(16).putShort(1).putShort(1)
-    .putInt(SAMPLE_RATE).putInt(SAMPLE_RATE * BYTES_PER_SAMPLE)
+    .putInt(rate).putInt(rate * BYTES_PER_SAMPLE)
     .putShort(BYTES_PER_SAMPLE.toShort()).putShort(16)
     .put("data".toByteArray()).putInt(dataSize).array()
+
+/** All the samples of a recording made by Ogma. */
+internal fun readWav(file: File): ShortArray {
+    val bytes = file.readBytes()
+    val samples = ShortArray((bytes.size - HEADER).coerceAtLeast(0) / BYTES_PER_SAMPLE)
+    if (samples.isNotEmpty()) {
+        ByteBuffer.wrap(bytes, HEADER, samples.size * BYTES_PER_SAMPLE).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+    }
+    return samples
+}
+
+/** [samples] go from -1 to 1. */
+internal fun writeWav(file: File, samples: FloatArray, rate: Int) = file.outputStream().buffered(1 shl 16).use { out ->
+    out.write(header(samples.size * BYTES_PER_SAMPLE, rate))
+    for (sample in samples) {
+        val value = (sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt()
+        out.write(value)
+        out.write(value shr 8)
+    }
+}
 
 /** [levels] is the shape of the recording: one hex digit of loudness per slice. */
 data class AudioSummary(val durationMs: Long, val levels: String)

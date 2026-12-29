@@ -17,6 +17,8 @@ import app.ogma.core.designsystem.OgmaTheme
 import app.ogma.core.model.Idea
 import app.ogma.core.model.IdeaSummary
 import app.ogma.core.model.Note
+import app.ogma.core.audio.MelodyNote
+import app.ogma.core.model.MelodySettings
 import app.ogma.core.model.TranscriptionStatus
 import app.ogma.core.transcription.ModelState
 import org.junit.Rule
@@ -41,6 +43,15 @@ class AccessibilityTest {
         )
         check { IdeaScreen(false, "Lamp", OgmaColors.Ember, notes, { null }, IdeaActions(), model = ModelState.Missing, colorIndex = 1) }
         compose.onNodeWithText("Color").performClick()
+        compose.waitForIdle()
+        compose.onRoot().tryPerformAccessibilityChecks()
+    }
+
+    @Test fun melody() {
+        val note = Note(1, 5, "Chorus", "a.wav", 4_000, "0f8", TranscriptionStatus.Pending, MelodySettings())
+        val tune = listOf(MelodyNote(62, 0.5f, 1.5f, 90), MelodyNote(69, 1.5f, 3.5f, 90))
+        check { IdeaScreen(false, "Lamp", OgmaColors.Ember, listOf(note), { null }, IdeaActions(hear = { _, _ -> tune }), colorIndex = 1) }
+        compose.onNodeWithText("Adjust").performClick()
         compose.waitForIdle()
         compose.onRoot().tryPerformAccessibilityChecks()
     }

@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.ogma.core.audio.MelodyNote
 import app.ogma.core.audio.Playback
 import app.ogma.core.designsystem.EmergingText
 import app.ogma.core.designsystem.OgmaColors
@@ -80,11 +82,13 @@ import app.ogma.core.designsystem.OgmaIcons
 import app.ogma.core.designsystem.PlainIconButton
 import app.ogma.core.designsystem.QuietButton
 import app.ogma.core.designsystem.RoomToWrite
+import app.ogma.core.designsystem.SungNote
 import app.ogma.core.designsystem.VoiceLine
 import app.ogma.core.designsystem.VellumPage
 import app.ogma.core.designsystem.enchanted
 import app.ogma.core.designsystem.orbPadding
 import app.ogma.core.designsystem.voicePlace
+import app.ogma.core.model.MelodySettings
 import app.ogma.core.model.Note
 import app.ogma.core.model.TranscriptionStatus
 import app.ogma.core.model.formatDuration
@@ -107,6 +111,7 @@ fun IdeaRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playback by viewModel.playback.collectAsStateWithLifecycle()
+    val preparing by viewModel.preparing.collectAsStateWithLifecycle()
     val model by viewModel.model.collectAsStateWithLifecycle(ModelState.Ready)
     var writing by rememberSaveable { mutableStateOf<Long?>(null) }
     val noteDeleted = stringResource(R.string.note_deleted)
@@ -125,6 +130,7 @@ fun IdeaRoute(
         color = (state?.idea?.colorIndex ?: state?.inboxColor)?.let(OgmaColors::idea) ?: if (ideaId == null) OgmaColors.Bone else OgmaColors.Verdigris,
         notes = state?.notes,
         playback = { playback },
+        preparing = preparing,
         model = model,
         focusedNote = writing,
         onFocused = { writing = null },
@@ -144,12 +150,27 @@ fun IdeaRoute(
             // The words if there are any, since that's what most apps can take. Otherwise the recording.
             shareNote = { note, text ->
                 val recording = viewModel.recording(note)
-                if (text.isNotBlank() || recording == null) context.shareText(shownTitle, text.trim()) else context.shareRecording(recording)
+                if (text.isNotBlank() || recording == null) context.shareText(shownTitle, text.trim()) else context.shareFile(recording)
             },
             write = { viewModel.write { writing = it } },
             setText = viewModel::setText,
             play = { if (!viewModel.togglePlay(it)) onMessage(unplayable, null) },
             playFrom = { note, progress -> if (!viewModel.playFrom(note, progress)) onMessage(unplayable, null) },
+            playHarp = { note, progress -> viewModel.playHarp(note, progress) { onMessage(unplayable, null) } },
+            hear = viewModel::notes,
+            tune = viewModel::tune,
+            setMelody = viewModel::setMelody,
+            shareMelody = { note, midi ->
+                viewModel.export(note, midi) { file ->
+                    val name = shownTitle.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").trim().take(60).ifEmpty { "Melody" }
+                    when {
+                        file == null -> onMessage(unplayable, null)
+                        midi -> context.shareFile(file, "audio/midi", "$name.mid")
+                        else -> context.shareFile(file, name = "$name.wav")
+                    }
+                }
+            },
+            shareVoice = { note -> viewModel.recording(note)?.let(context::shareFile) ?: onMessage(unplayable, null) },
             move = onMove,
             download = viewModel::download,
             retry = viewModel::retry,
@@ -171,6 +192,14 @@ internal class IdeaActions(
     val setText: (Long, String) -> Unit = { _, _ -> },
     val play: (Note) -> Unit = {},
     val playFrom: (Note, Float) -> Unit = { _, _ -> },
+    /** From a place in the recording, or null to play and pause. */
+    val playHarp: (Note, Float?) -> Unit = { _, _ -> },
+    val hear: suspend (Note, MelodySettings) -> List<MelodyNote> = { _, _ -> emptyList() },
+    val tune: (Note, MelodySettings) -> Unit = { _, _ -> },
+    val setMelody: (Note, Boolean) -> Unit = { _, _ -> },
+    /** As MIDI, or else as the sound of the instruments. */
+    val shareMelody: (Note, midi: Boolean) -> Unit = { _, _ -> },
+    val shareVoice: (Note) -> Unit = {},
     val move: (Long) -> Unit = {},
     val download: () -> Unit = {},
     val retry: (Long) -> Unit = {},
@@ -192,11 +221,12 @@ internal fun IdeaScreen(
     titleModifier: Modifier = Modifier,
     colorIndex: Int? = null,
     pinned: Boolean = false,
+    preparing: Long? = null,
 ) {
     val light by animateColorAsState(color, tween(600), label = "idea light")
     val ink by animateColorAsState(colorIndex?.let(OgmaColors::ink) ?: OgmaColors.Ink, tween(600), label = "idea ink")
     val list = rememberLazyListState()
-    val offered = notes?.any { it.status == TranscriptionStatus.Pending } == true && model != ModelState.Ready
+    val offered = notes?.any { it.status == TranscriptionStatus.Pending && it.melody == null } == true && model != ModelState.Ready
     val before = 2 + (if (offered) 1 else 0)
     // A new note may start outside of what is visible, and only a visible one can take the keyboard.
     // The page moves first. Focus scrolls by itself as well, and would stop it halfway.
@@ -253,7 +283,7 @@ internal fun IdeaScreen(
                         }
                     }
                     items(notes.orEmpty(), key = { it.id }) { note ->
-                        NoteItem(note, ink, light, playback, actions, model, note.id == focusedNote && note.id == arrived, onFocused, Modifier.animateItem())
+                        NoteItem(note, ink, light, playback, actions, model, note.id == focusedNote && note.id == arrived, onFocused, note.id == preparing, Modifier.animateItem())
                     }
                 }
             }
@@ -272,6 +302,7 @@ private fun NoteItem(
     model: ModelState,
     focus: Boolean,
     onFocused: () -> Unit,
+    preparing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var shown by remember { mutableStateOf(note.text) }
@@ -282,10 +313,35 @@ private fun NoteItem(
             onFocused()
         }
     }
-    val searching = note.status == TranscriptionStatus.Running
+    val searching = note.status == TranscriptionStatus.Running && note.melody == null
+    // What the sliders show, which is ahead of what is saved while a finger is on them.
+    var tuned by remember(note.melody) { mutableStateOf(note.melody) }
+    val sung by produceState<List<MelodyNote>?>(null, note.audioFile, tuned?.hold) { value = tuned?.let { actions.hear(note, it) } }
+    var harp by rememberSaveable { mutableStateOf(true) }
+    val onHarp = harp && !sung.isNullOrEmpty()
     Column(modifier.fillMaxWidth().padding(bottom = 20.dp)) {
         if (note.audioFile != null) {
-            PlayLine(note, shown, ink, light, playback, actions, searching)
+            PlayLine(
+                note, shown, ink, light, playback,
+                play = { if (onHarp) actions.playHarp(note, null) else actions.play(note) },
+                playFrom = { if (onHarp) actions.playHarp(note, it) else actions.playFrom(note, it) },
+                searching = searching || preparing || note.melody != null && sung == null,
+                melody = remember(sung, note.durationMs) { sung.orEmpty().onLine(note.durationMs) },
+            )
+            tuned?.let { settings ->
+                MelodyTools(
+                    settings, sung?.size, ink, onHarp,
+                    onHarp = {
+                        harp = it
+                        // Changing instruments in the middle goes on from the same place.
+                        if (playback()?.let { now -> now.noteId == note.id && now.playing && now.harp != it } == true) {
+                            if (it) actions.playHarp(note, null) else actions.play(note)
+                        }
+                    },
+                    onChange = { tuned = it },
+                    onDone = { tuned?.let { actions.tune(note, it) } },
+                )
+            }
         } else {
             VoiceLine("", ink, Modifier.fillMaxWidth().height(40.dp), words = shown)
         }
@@ -303,20 +359,31 @@ private fun NoteItem(
         )
         // Wraps instead of squeezing when the phone's text is set to large.
         FlowRow(Modifier.offset(x = (-8).dp)) {
-            if (note.status == TranscriptionStatus.Failed) {
+            if (note.status == TranscriptionStatus.Failed && note.melody == null) {
                 QuietButton(stringResource(R.string.note_retry), ink, icon = OgmaIcons.Retry) { actions.retry(note.id) }
             }
             if (note.text.isNotBlank() || shown.isNotBlank() || note.audioFile != null) {
-                QuietButton(stringResource(R.string.note_share), OgmaColors.InkSoft, icon = OgmaIcons.Share) { actions.shareNote(note, shown) }
+                if (note.melody == null) {
+                    QuietButton(stringResource(R.string.note_share), OgmaColors.InkSoft, icon = OgmaIcons.Share) { actions.shareNote(note, shown) }
+                } else {
+                    ShareMelody(note, shown, !sung.isNullOrEmpty(), actions)
+                }
             }
             QuietButton(stringResource(R.string.note_move), OgmaColors.InkSoft, icon = OgmaIcons.Move) { actions.move(note.id) }
             QuietButton(stringResource(R.string.note_delete), OgmaColors.InkSoft, icon = OgmaIcons.Delete) { actions.delete(note, shown) }
+            if (note.audioFile != null) {
+                val label = if (note.melody == null) R.string.note_to_melody else R.string.note_to_voice
+                QuietButton(stringResource(label), OgmaColors.InkSoft, icon = if (note.melody == null) OgmaIcons.Melody else OgmaIcons.Voice) {
+                    actions.setMelody(note, note.melody == null)
+                }
+            }
         }
     }
 }
 
 private fun Note.hint(model: ModelState): Int = when {
     audioFile == null -> R.string.note_write_hint
+    melody != null -> R.string.note_melody_hint
     status == TranscriptionStatus.Running -> R.string.note_running_hint
     status == TranscriptionStatus.Failed -> R.string.note_failed_hint
     status == TranscriptionStatus.Ready -> R.string.note_silent_hint
@@ -326,7 +393,18 @@ private fun Note.hint(model: ModelState): Int = when {
 
 /** Play it, or touch the wave anywhere to hear it from there. */
 @Composable
-private fun PlayLine(note: Note, words: String, ink: Color, light: Color, playback: () -> Playback?, actions: IdeaActions, searching: Boolean) {
+private fun PlayLine(
+    note: Note,
+    words: String,
+    ink: Color,
+    light: Color,
+    playback: () -> Playback?,
+    play: () -> Unit,
+    playFrom: (Float) -> Unit,
+    searching: Boolean,
+    melody: List<SungNote>,
+) {
+    val from by rememberUpdatedState(playFrom)
     val mine by remember(note.id) { derivedStateOf { playback()?.takeIf { it.noteId == note.id }?.playing } }
     val active = mine != null
     val playing = mine == true
@@ -336,20 +414,20 @@ private fun PlayLine(note: Note, words: String, ink: Color, light: Color, playba
     val length = formatDuration(note.durationMs)
     val wave = stringResource(R.string.note_wave)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        PlayButton(playing, ink) { actions.play(note) }
+        PlayButton(playing, ink) { play() }
         VoiceLine(
             note.levels,
             ink,
             Modifier
                 .weight(1f)
-                .height(56.dp)
-                .pointerInput(note.id) { detectTapGestures { actions.playFrom(note, voicePlace(it.x, size.width)) } }
+                .height(if (note.melody == null) 56.dp else 104.dp)
+                .pointerInput(note.id) { detectTapGestures { from(voicePlace(it.x, size.width)) } }
                 .pointerInput(note.id) {
                     detectHorizontalDragGestures(
                         onDragStart = { dragged = voicePlace(it.x, size.width) },
                         onDragCancel = { dragged = null },
                         onDragEnd = {
-                            dragged?.let { actions.playFrom(note, it) }
+                            dragged?.let(from)
                             dragged = null
                         },
                     ) { change, _ -> dragged = voicePlace(change.position.x, size.width) }
@@ -357,9 +435,10 @@ private fun PlayLine(note: Note, words: String, ink: Color, light: Color, playba
                 .semantics {
                     contentDescription = wave
                     progressBarRangeInfo = ProgressBarRangeInfo(seconds * 1000f / note.durationMs.coerceAtLeast(1), 0f..1f)
-                    setProgress { actions.playFrom(note, it); true }
+                    setProgress { from(it); true }
                 },
             words = words,
+            melody = melody,
             light = light,
             onPage = true,
             active = active || dragged != null,

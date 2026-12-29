@@ -44,12 +44,17 @@ private val After = 24.dp
 fun Density.voicePlace(x: Float, width: Int): Float =
     ((x - Before.toPx()) / (width - (Before + After).toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
 
+/** A held note on a [VoiceLine]. [start] and [end] are places in the recording and [height] its pitch, all from 0 to 1. */
+data class SungNote(val start: Float, val end: Float, val height: Float)
+
 /**
  * A line of Ogham as the old scribes drew it, which spells [words] with the shape of the voice that said
  * them. A recording without words spells the name of Ogma. Without [levels] it is simply written once.
  *
  * While [active], what was heard burns in [light], a flame marks the place, and the strokes around it
  * swell. With [onPage] the page darkens behind it, as if the ink opened a window into the night.
+ * With [melody] the line holds its notes instead: each one is cut where it is plucked, as high as it was sung and
+ * as long as it was held, and the flame rides along with them.
  * While [casting], a light crosses the line again and again and carves its strokes anew each time, as
  * if it were looking for the right ones. [progress] is read while drawing, so playing never recomposes anything.
  */
@@ -59,6 +64,7 @@ fun VoiceLine(
     color: Color,
     modifier: Modifier = Modifier,
     words: String = "",
+    melody: List<SungNote> = emptyList(),
     light: Color = color,
     onPage: Boolean = false,
     active: Boolean = false,
@@ -104,9 +110,9 @@ fun VoiceLine(
             val step = 6.4.dp.toPx()
             val start = Before.toPx()
             val run = (size.width - start - After.toPx()).coerceAtLeast(step)
-            val strokes = lineStrokes(words, (run / step).toInt().coerceIn(1, 110), repeated = levels.isNotEmpty())
+            val strokes = if (melody.isNotEmpty()) emptyList() else lineStrokes(words, (run / step).toInt().coerceIn(1, 110), repeated = levels.isNotEmpty())
             val shape = if (levels.isEmpty()) List(strokes.size) { 0.35f } else voiceShape(levels, strokes.size)
-            val gap = run / strokes.size
+            val gap = run / strokes.size.coerceAtLeast(1)
             val middle = size.height / 2
             val most = middle - 2.dp.toPx()
             val least = most * 0.24f
@@ -125,6 +131,7 @@ fun VoiceLine(
                     lineTo(x, line(x))
                 }
             }
+            fun pitch(height: Float, x: Float) = line(x) + (0.5f - height) * (size.height - 26.dp.toPx())
             // Follows the same wobble as the rest of the line, so nobody sees where it begins.
             val tail = Path().apply {
                 val points = (0..8).map { start + run + (size.width - start - run) * it / 8f }
@@ -142,19 +149,43 @@ fun VoiceLine(
                 // The light rises at the start of the line and goes out at its end, so it never jumps.
                 val flare = if (still) 1f else 1 - spell + spell * (minOf(head, 1 - head) * 9f).coerceAtMost(1f)
                 val round = if (still) 0 else (time / SPELL).toInt()
+                val faint = if (melody.isEmpty()) 1f else 0.3f
                 if (onPage && glow > 0f) drawNight(night, nightBrush, glow)
                 clipRect(right = end, top = -size.height, bottom = 2 * size.height) {
                     if (rest > 0f) {
                         drawPath(curls, color, rest, thin)
-                        drawPath(stem, color, 0.85f * rest, thin)
+                        drawPath(stem, color, 0.85f * rest * faint, thin)
                         drawPath(tail, color, 0.85f * rest)
                     }
                     if (glow > 0f) {
                         drawPath(curls, light, 0.25f * glow, Stroke(5.dp.toPx(), cap = StrokeCap.Round))
                         drawPath(curls, lit, glow, thin)
-                        drawPath(stem, light, 0.4f * glow, thin)
+                        drawPath(stem, light, 0.4f * glow * faint, thin)
                         drawPath(tail, light, 0.4f * glow)
-                        clipRect(right = at, top = 0f, bottom = size.height) { drawPath(stem, lit, glow * (1 - 0.7f * spell), thin) }
+                        clipRect(right = at, top = 0f, bottom = size.height) { drawPath(stem, lit, glow * (1 - 0.7f * spell) * faint, thin) }
+                    }
+                }
+                melody.forEachIndexed { index, note ->
+                    val from = start + note.start * run
+                    val to = minOf(maxOf(start + note.end * run, from + 1f), end)
+                    if (from > end) return@forEachIndexed
+                    val y = pitch(note.height, from)
+                    val before = melody.getOrNull(index - 1)?.takeIf { from - (start + it.end * run) < 3.dp.toPx() }
+                    val notch = 6.dp.toPx()
+                    val held = 4.4.dp.toPx()
+                    fun carve(ink: Color, until: Float, wide: Float, alpha: Float) {
+                        if (before != null) drawLine(ink, Offset(from, pitch(before.height, from)), Offset(from, y), thin.width, alpha = 0.4f * alpha)
+                        drawLine(ink, Offset(from, y - notch), Offset(from, y + notch), width * wide, StrokeCap.Round, alpha = alpha)
+                        drawLine(ink, Offset(from, y), Offset(until, y), held * wide, StrokeCap.Round, alpha = alpha)
+                    }
+                    if (rest > 0f) carve(color, to, 1f, 0.92f * rest)
+                    if (glow > 0f) {
+                        carve(light, to, 1f, 0.45f * glow)
+                        if (at >= from) {
+                            val now = at <= to && !enchanted
+                            carve(light, minOf(at, to), 2.6f, (if (now) 0.36f else 0.14f) * glow)
+                            carve(lit, minOf(at, to), 1f, glow)
+                        }
                     }
                 }
                 strokes.forEachIndexed { index, written ->
@@ -190,7 +221,7 @@ fun VoiceLine(
                     }
                 }
                 if (glow > 0f && !(enchanted && reduced)) {
-                    val flame = Offset(at, line(at))
+                    val flame = Offset(at, if (melody.isEmpty()) line(at) else pitch(melody.heightAt(head), at))
                     if ((playing || !still) && !reduced) drawSparks(flame, light, time, glow * flare)
                     val halo = 13.dp.toPx() * (1f + if (playing) 0.12f * sin(time * 5f) else 0f)
                     drawCircle(Brush.radialGradient(listOf(lit.copy(alpha = 0.7f), Color.Transparent), flame, halo), halo, flame, alpha = glow * flare)
@@ -199,6 +230,16 @@ fun VoiceLine(
             }
         },
     )
+}
+
+/** The pitch at [place]. Between two notes it is on its way from one to the other. */
+internal fun List<SungNote>.heightAt(place: Float): Float {
+    val next = indexOfFirst { it.end > place }
+    if (next < 0) return last().height
+    val note = this[next]
+    val before = getOrNull(next - 1)
+    if (place >= note.start || before == null) return note.height
+    return before.height + (note.height - before.height) * ((place - before.end) / (note.start - before.end).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
 }
 
 /** Another stroke in the same place. Every round of a spell carves a different one. */

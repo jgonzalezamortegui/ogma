@@ -22,6 +22,11 @@ internal interface AudioModule {
         @Singleton
         fun store(@ApplicationContext context: Context) = AudioStore(File(context.filesDir, "recordings"))
 
+        @Provides
+        @Singleton
+        fun studio(@ApplicationContext context: Context, store: AudioStore) =
+            MelodyStudio(store, File(context.cacheDir, "melodies"), Dispatchers.Default)
+
         @Provides fun io(): CoroutineDispatcher = Dispatchers.IO
     }
 }

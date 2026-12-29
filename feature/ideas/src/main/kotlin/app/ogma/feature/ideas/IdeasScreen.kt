@@ -392,13 +392,14 @@ private fun IdeaRow(
                     )
                 }
                 if (row.latestText.isNullOrBlank() && row.latestDurationMs > 0) {
-                    val recording = stringResource(R.string.ideas_recording, formatDuration(row.latestDurationMs))
+                    val recording = stringResource(if (row.latestIsMelody) R.string.ideas_melody else R.string.ideas_recording, formatDuration(row.latestDurationMs))
                     Row(
                         Modifier.clearAndSetSemantics { contentDescription = recording },
                         Arrangement.spacedBy(12.dp),
                         Alignment.CenterVertically,
                     ) {
-                        VoiceLine(row.latestLevels, color, Modifier.size(190.dp, 28.dp))
+                        if (row.latestIsMelody) Icon(OgmaIcons.Melody, null, Modifier.size(20.dp), color)
+                        VoiceLine(row.latestLevels, color, Modifier.size(if (row.latestIsMelody) 158.dp else 190.dp, 28.dp))
                         Text(formatDuration(row.latestDurationMs), color = OgmaColors.Mist, style = MaterialTheme.typography.labelMedium)
                     }
                 } else {

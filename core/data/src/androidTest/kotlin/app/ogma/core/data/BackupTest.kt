@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.ogma.core.audio.AudioStore
 import app.ogma.core.audio.AudioSummary
 import app.ogma.core.database.OgmaDatabase
+import app.ogma.core.model.MelodySettings
 import app.ogma.core.model.TranscriptionStatus
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -93,6 +94,16 @@ class BackupTest {
         assertEquals(1, b.repository.observeInboxColor().first())
         b.repository.setInboxColor(null)
         assertEquals(null, b.repository.observeInboxColor().first())
+    }
+
+    @Test fun aMelodyArrivesWithItsSettings() = runBlocking {
+        val a = Phone("a")
+        val id = a.record(null, "la")
+        a.repository.setMelody(id, MelodySettings(0.3f, 0.12f))
+        val b = Phone("b")
+        b.restore(a.save())
+        assertEquals(MelodySettings(0.3f, 0.12f), b.repository.observeNotes(null).first().single().melody)
+        assertEquals(null, b.repository.nextToTranscribe())
     }
 
     @Test fun aTakenFileNameIsNeverOverwritten() = runBlocking {

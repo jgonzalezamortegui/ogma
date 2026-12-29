@@ -102,4 +102,5 @@ class Backups @Inject constructor(
     fun forget() { _state.value.let { if (it !is BackupState.Working) _state.compareAndSet(it, BackupState.Idle) } }
 }
 
-internal fun Context.describeRecording(note: Note) = getString(R.string.ideas_recording, formatDuration(note.durationMs))
+internal fun Context.describeRecording(note: Note) =
+    getString(if (note.melody == null) R.string.ideas_recording else R.string.ideas_melody, formatDuration(note.durationMs))

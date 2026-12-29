@@ -72,6 +72,10 @@ class PlaceViewModel @Inject constructor(
     val ideas = repository.observeSummaries().map { rows -> rows.filter { it.idea != null } }
     fun note(id: Long) = repository.observeNote(id)
 
+    fun setMelody(noteId: Long, melody: Boolean) {
+        viewModelScope.launch { if (melody) repository.startMelody(noteId) else repository.setMelody(noteId, null) }
+    }
+
     fun placeInNewIdea(noteId: Long, done: (Long) -> Unit) {
         viewModelScope.launch { done(repository.placeInNewIdea(noteId)) }
     }
@@ -105,6 +109,7 @@ fun PlaceRoute(
         onNew = { viewModel.placeInNewIdea(noteId) { onPlaced(it, "") } },
         onIdea = { idea -> viewModel.place(noteId, idea.idea!!.id) { onPlaced(it, idea.idea!!.title) } },
         onLeave = onLeave,
+        onMelody = { viewModel.setMelody(noteId, it) },
     )
 }
 
@@ -118,6 +123,7 @@ internal fun PlaceSheet(
     onLeave: () -> Unit,
     model: ModelState = ModelState.Ready,
     onDownload: () -> Unit = {},
+    onMelody: (Boolean) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -135,7 +141,8 @@ internal fun PlaceSheet(
                 color = OgmaColors.Bone,
                 style = MaterialTheme.typography.headlineMedium,
             )
-            val awaited = note?.status == TranscriptionStatus.Pending || note?.status == TranscriptionStatus.Running
+            val isMelody = note?.melody != null
+            val awaited = !isMelody && (note?.status == TranscriptionStatus.Pending || note?.status == TranscriptionStatus.Running)
             val text = note?.text.orEmpty()
             // Only words that arrive while watching emerge. Ones already there are simply shown.
             var watched by remember { mutableStateOf(false) }
@@ -155,8 +162,9 @@ internal fun PlaceSheet(
                     note == null -> ""
                     text.isNotBlank() -> text
                     searching -> stringResource(R.string.place_finding)
+                    justRecorded && isMelody -> stringResource(R.string.place_saved_melody, formatDuration(note.durationMs))
                     justRecorded -> stringResource(R.string.place_saved, formatDuration(note.durationMs))
-                    else -> stringResource(R.string.ideas_recording, formatDuration(note.durationMs))
+                    else -> stringResource(if (isMelody) R.string.ideas_melody else R.string.ideas_recording, formatDuration(note.durationMs))
                 },
                 line.enchanted(searching, OgmaColors.Verdigris),
                 color = OgmaColors.Mist,
@@ -166,6 +174,19 @@ internal fun PlaceSheet(
             )
             if (awaited) ModelOffer(model, onDownload)
             LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
+                // It is a voice note until said otherwise, and it can be changed later too.
+                if (justRecorded && note?.audioFile != null) item {
+                    Choice(
+                        listOf(
+                            stringResource(R.string.place_voice) to OgmaIcons.Voice,
+                            stringResource(R.string.place_melody) to OgmaIcons.Melody,
+                        ),
+                        if (isMelody) 1 else 0,
+                        OgmaColors.Verdigris,
+                        OgmaColors.Mist,
+                        Modifier.padding(bottom = 8.dp),
+                    ) { onMelody(it == 1) }
+                }
                 item { Destination(stringResource(R.string.place_new), null, OgmaColors.Verdigris, OgmaIcons.Add, onNew) }
                 items(ideas, key = { it.idea!!.id }) {
                     Destination(it.displayTitle(), it.noteCount.toString(), OgmaColors.idea(it.idea!!.colorIndex)) { onIdea(it) }

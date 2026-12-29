@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import app.ogma.core.model.MelodySettings
 import org.junit.Test
 
 class IdeaRepositoryTest {
@@ -106,6 +107,35 @@ class IdeaRepositoryTest {
         assertEquals(new, repository.nextToTranscribe()?.id)
         repository.startTranscription(new)
         assertEquals(old, repository.nextToTranscribe()?.id)
+    }
+
+    @Test fun aMelodyIsNeverSearchedForWords() = runTest {
+        val idea = repository.createIdea()
+        val (id, _) = recording(idea)
+        repository.startTranscription(id)
+        repository.setText(id, "invented while singing")
+        repository.startMelody(id)
+        assertEquals(0, repository.observeQueueLength().first())
+        assertEquals(null, repository.nextToTranscribe())
+        // It was already being listened to.
+        repository.finishTranscription(id, "la la la")
+        repository.setText(id, "Chorus, in D")
+        val melody = repository.observeNote(id).first()!!
+        assertEquals("Chorus, in D" to MelodySettings(), melody.text to melody.melody)
+        assertEquals("", repository.observeIdea(idea).first()?.title)
+        assertEquals(true, repository.observeSummaries().first().single().latestIsMelody)
+
+        repository.setMelody(id, MelodySettings(string = 7f, hold = 0.1f))
+        assertEquals(MelodySettings(1f, 0.1f), repository.observeNote(id).first()?.melody)
+
+        repository.setMelody(id, null)
+        assertEquals(id, repository.nextToTranscribe()?.id)
+        repository.finishTranscription(id, "Words")
+        assertEquals("Chorus, in D\n\nWords", repository.observeNote(id).first()?.text)
+        // Once transcribed, going back and forth doesn't add the words twice.
+        repository.setMelody(id, MelodySettings())
+        repository.setMelody(id, null)
+        assertEquals(null, repository.nextToTranscribe())
     }
 
     @Test fun undoingADeleteDuringTranscriptionQueuesItAgain() = runTest {

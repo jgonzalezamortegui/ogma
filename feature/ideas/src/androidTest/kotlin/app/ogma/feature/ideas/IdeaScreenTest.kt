@@ -5,7 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
@@ -18,7 +22,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
+import app.ogma.core.audio.MelodyNote
 import app.ogma.core.designsystem.OgmaTheme
+import app.ogma.core.model.MelodySettings
 import app.ogma.core.model.Note
 import app.ogma.core.model.TranscriptionStatus
 import app.ogma.core.transcription.ModelState
@@ -118,6 +124,65 @@ class IdeaScreenTest {
         compose.onNodeWithText("Pin").performClick()
         assertEquals(listOf(2), chosen)
         assertEquals(listOf(true), pins)
+    }
+
+    private val sung = Note(3, 5, "", "b.wav", 4_000, "0f8", TranscriptionStatus.Pending, MelodySettings())
+    private val tune = listOf(MelodyNote(62, 0.5f, 1.5f, 90), MelodyNote(65, 1.5f, 1.6f, 90), MelodyNote(69, 1.8f, 3.5f, 90))
+
+    @Test fun aMelodyPlaysOnTheHarpOrAsTheVoice() {
+        val played = mutableListOf<String>()
+        show(
+            { listOf(sung) },
+            IdeaActions(hear = { _, _ -> tune }, play = { played += "voice" }, playHarp = { _, from -> played += "harp $from" }),
+            model = ModelState.Missing,
+        )
+        compose.onNodeWithText("Download").assertDoesNotExist()
+        compose.onNodeWithText("Add details", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play recording").performClick()
+        compose.onNodeWithText("My voice").performClick()
+        compose.onNodeWithContentDescription("Play recording").performClick()
+        assertEquals(listOf("harp null", "voice"), played)
+    }
+
+    @Test fun theSlidersShowTheirEffectAtOnceAndSaveWhenLetGo() {
+        val heard = mutableListOf<Float>()
+        val saved = mutableListOf<MelodySettings>()
+        show({ listOf(sung) }, IdeaActions(hear = { _, now -> heard += now.hold; if (now.hold > 0.1f) tune.take(2) else tune }, tune = { _, now -> saved += now }))
+        compose.onNodeWithContentDescription("Detail").assertDoesNotExist()
+        compose.onNodeWithText("Adjust").performClick()
+        compose.onNodeWithText("3 notes found").assertExists()
+        compose.onNodeWithContentDescription("Detail").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(0.2f) }
+        compose.onNodeWithText("2 notes found").assertExists()
+        compose.onNodeWithContentDescription("String under the harp").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        compose.waitForIdle()
+        assertEquals(listOf(MelodySettings(0.6f, 0.2f), MelodySettings(0f, 0.2f)), saved)
+        assertEquals(listOf(0.08f, 0.2f), heard)
+        compose.onNodeWithText("Reset").performScrollTo().performClick()
+        assertEquals(MelodySettings(), saved.last())
+    }
+
+    @Test fun withoutNotesOnlyTheVoiceIsOffered() {
+        var played = 0
+        show({ listOf(sung) }, IdeaActions(play = { played++ }))
+        compose.onNodeWithText("No notes were found", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Harp").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Play recording").performClick()
+        assertEquals(1, played)
+        compose.onAllNodesWithText("Share")[1].performClick()
+        compose.onNodeWithText("MIDI file").assertDoesNotExist()
+        compose.onNodeWithText("My voice").assertIsDisplayed()
+    }
+
+    @Test fun aMelodyIsSharedAsMidiAndARecordingCanBecomeOne() {
+        val shared = mutableListOf<Boolean>()
+        val made = mutableListOf<Pair<Long, Boolean>>()
+        show({ listOf(sung, spoken) }, IdeaActions(hear = { _, _ -> tune }, shareMelody = { _, midi -> shared += midi }, setMelody = { note, on -> made += note.id to on }))
+        compose.onAllNodesWithText("Share")[1].performClick()
+        compose.onNodeWithText("MIDI file").performClick()
+        assertEquals(listOf(true), shared)
+        compose.onNodeWithText("Make it a voice note").performScrollTo().performClick()
+        compose.onNodeWithText("Make it a melody").performScrollTo().performClick()
+        assertEquals(listOf(3L to false, 2L to true), made)
     }
 
     @Test fun touchingTheWavePlaysFromThere() {

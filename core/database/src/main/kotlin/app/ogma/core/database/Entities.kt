@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.ogma.core.model.MelodySettings
 import app.ogma.core.model.TranscriptionStatus
 
 @Entity(tableName = "ideas")
@@ -39,6 +40,8 @@ data class NoteEntity(
     @ColumnInfo(defaultValue = "") val levels: String = "",
     val status: TranscriptionStatus = TranscriptionStatus.Ready,
     val createdAt: Long,
+    /** Null, in all of its columns, for everything that isn't a melody. */
+    @Embedded(prefix = "melody_") val melody: MelodySettings? = null,
 )
 
 /** What the Inbox itself remembers. A single row, missing until something is chosen. */
@@ -51,8 +54,15 @@ data class IdeaWithStats(
     val latestText: String?,
     val latestDurationMs: Long?,
     val latestLevels: String?,
+    val latestIsMelody: Boolean?,
 )
 
-data class InboxStats(val noteCount: Int, val latestText: String?, val latestDurationMs: Long?, val latestLevels: String?)
+data class InboxStats(
+    val noteCount: Int,
+    val latestText: String?,
+    val latestDurationMs: Long?,
+    val latestLevels: String?,
+    val latestIsMelody: Boolean? = false,
+)
 
 class Everything(val ideas: List<IdeaEntity>, val notes: List<NoteEntity>, val inboxColor: Int?)

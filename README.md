@@ -8,6 +8,7 @@ It is named after the Irish god credited with inventing Ogham, the old alphabet 
 
 - **Records at once** from the orb, a home screen widget, a Quick Settings tile or an app shortcut, and keeps recording in the background.
 - **Writes down what you say** in the language you spoke, using [Whisper](https://github.com/ggml-org/whisper.cpp) on the phone.
+- **Turns what you sing into a melody.** It finds the notes and how long you held them, plays them on a harp with a bowed string, and shares them as MIDI. All of it is worked out on the phone.
 - **Saves first, sorts later.** New recordings go to an Inbox, and you move them into ideas when you like.
 - **Keeps ideas in order** with typed notes, search, colors and pins.
 - **Lets you take your notes with you** by sharing them as text or saving everything to a backup file.
@@ -45,7 +46,7 @@ Run the unit tests with:
 | `app` | Entry point, navigation, widget, tile and shortcuts |
 | `feature/record` | The orb and the recording screen |
 | `feature/ideas` | The list of ideas and the page of each one |
-| `core/audio` | Recording and playback |
+| `core/audio` | Recording, playback and melodies |
 | `core/transcription` | Whisper and the queue of recordings to write down |
 | `core/database`, `core/data` | Storage and backup |
 | `core/designsystem` | Theme, shaders, Ogham and the manuscript page |

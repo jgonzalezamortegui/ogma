@@ -14,10 +14,11 @@ internal fun Context.shareText(title: String, text: String) = share(
         .putExtra(Intent.EXTRA_TEXT, text),
 )
 
-internal fun Context.shareRecording(file: File) {
-    val uri = FileProvider.getUriForFile(this, "$packageName.shared", file)
+/** [name] is what the other app gets to see as its file name. */
+internal fun Context.shareFile(file: File, type: String = "audio/wav", name: String = file.name) {
+    val uri = FileProvider.getUriForFile(this, "$packageName.shared", file, name)
     share(
-        Intent(Intent.ACTION_SEND).setType("audio/wav")
+        Intent(Intent.ACTION_SEND).setType(type)
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .apply { clipData = ClipData.newRawUri(null, uri) },

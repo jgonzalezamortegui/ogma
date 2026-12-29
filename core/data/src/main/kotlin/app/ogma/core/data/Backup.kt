@@ -5,6 +5,7 @@ import app.ogma.core.database.IdeaDao
 import app.ogma.core.database.IdeaEntity
 import app.ogma.core.database.InboxEntity
 import app.ogma.core.database.NoteEntity
+import app.ogma.core.model.MelodySettings
 import app.ogma.core.model.Note
 import app.ogma.core.model.TranscriptionStatus
 import app.ogma.core.model.markdown
@@ -52,7 +53,11 @@ private data class SavedNote(
     val levels: String,
     val status: String,
     val createdAt: Long,
+    val melody: SavedMelody? = null,
 )
+
+@Serializable
+private data class SavedMelody(val string: Float, val hold: Float)
 
 /** The file isn't a complete Ogma backup. */
 class NotABackupException(cause: Throwable? = null) : IOException("Not a complete Ogma backup", cause)
@@ -177,7 +182,7 @@ private fun NoteEntity.identity() = Triple(createdAt, durationMs, levels)
 
 private fun IdeaEntity.save() = SavedIdea(id, title, colorIndex, pinned, createdAt)
 private fun SavedIdea.load() = IdeaEntity(id, title, color, pinned, createdAt)
-private fun NoteEntity.save() = SavedNote(ideaId, text, audioFile, durationMs, levels, status.name, createdAt)
+private fun NoteEntity.save() = SavedNote(ideaId, text, audioFile, durationMs, levels, status.name, createdAt, melody?.run { SavedMelody(string, hold) })
 private fun SavedNote.load() = NoteEntity(
     ideaId = idea,
     text = text,
@@ -187,4 +192,5 @@ private fun SavedNote.load() = NoteEntity(
     // A transcription that was under way starts over.
     status = TranscriptionStatus.entries.find { it.name == status && it != TranscriptionStatus.Running } ?: TranscriptionStatus.Pending,
     createdAt = createdAt,
+    melody = melody?.run { MelodySettings(string, hold).safe() },
 )

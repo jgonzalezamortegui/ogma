@@ -34,6 +34,7 @@ python .claude/skills/e2e/device.py install + fresh + open + see "Tap to speak"
 | [recording.md](features/recording.md) | First start, microphone, recording, pausing, discarding, background, rescue after a crash |
 | [quick-access.md](features/quick-access.md) | Widget, Quick Settings tile, app shortcut |
 | [transcription.md](features/transcription.md) | Words from speech, the spell, silence, trying again, model download |
+| [melodies.md](features/melodies.md) | Notes from singing, harp and string, adjusting, MIDI |
 | [ideas-list.md](features/ideas-list.md) | The list, hold actions, Inbox, search |
 | [idea-page.md](features/idea-page.md) | Title, typed notes, keyboard, playing, moving, sharing, deleting |
 | [backup.md](features/backup.md) | Backup, restore, saving the words, wrong files |
@@ -41,7 +42,7 @@ python .claude/skills/e2e/device.py install + fresh + open + see "Tap to speak"
 
 - **After a change**: the files it touches, plus **smoke** below.
 - **Everything**: all files in that order, when asked for a full run or before sharing a build.
-- **Smoke**, about two minutes: R3, T1, L2, P2, B1.
+- **Smoke**, about two minutes: R3, T1, M1, L2, P2, B1.
 
 The scenarios of one emulator run one after another. End each file with `crashes`.
 

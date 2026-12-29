@@ -22,6 +22,7 @@ or the description of whatever is on screen; add #2 for the second match, #last 
   texts                Print everything on screen, top to bottom
   shot NAME            Save a screenshot and print its path. Look at it with Read
   sample NAME          Put sample-NAME.zip, a backup with ideas and real speech, in Downloads
+  tune NAME            Put tune-NAME.zip in Downloads: an idea with one recording of someone singing nine notes
   pick FILE            Choose a file from Downloads in Android's file picker
   keyboard             Print whether the keyboard is open
   motion on|off        Android's animations
@@ -30,7 +31,7 @@ or the description of whatever is on screen; add #2 for the second match, #last 
   shell COMMAND        Any adb shell command
   crashes              Fail if Ogma crashed since the last "crashes" or "fresh"
 """
-import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time, wave, zipfile
+import array, json, math, os, pathlib, re, shutil, subprocess, sys, tempfile, time, wave, zipfile
 
 APP = "app.ogma"
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -205,6 +206,42 @@ def sample(name):
     print(path.name)
 
 
+def tune(name):
+    """An imitation of a voice, with vibrato, slides and a little breath. Nobody sang it."""
+    rate, at, phase, pitch, loud, k = 16_000, 0.4, 0.0, 62.0, 0.0, 0
+    song = []
+    for key, length, gap in [(62, .6, .05), (65, .3, 0), (67, .3, 0), (69, 1.3, .1), (69, .4, .1), (72, .3, 0), (70, .3, 0), (69, .7, .2), (62, 2, 0)]:
+        song.append((key, at, at + length))
+        at += length + gap
+    sound = array.array("h")
+    for i in range(int((at + 0.5) * rate)):
+        t = i / rate
+        while k + 1 < len(song) and t >= song[k + 1][1]:
+            k += 1
+        key, start, end = song[k]
+        pitch += (key - pitch) * 0.0036
+        loud += ((start <= t < end) - loud) * 0.005
+        f = 440 * 2 ** ((pitch + 0.3 * min(1, max(0, (t - start - 0.2) * 3)) * math.sin(34 * t) - 69) / 12)
+        phase += f / rate
+        voice = sum((1 + 3 * math.exp(-((h * f - 700) / 200) ** 2)) / h * math.sin(2 * math.pi * h * phase) for h in range(1, 9))
+        sound.append(int(loud * (voice * 3000 + (i * 7919 % 613 - 306))))
+    peaks = [max(map(abs, sound[n * len(sound) // 60:(n + 1) * len(sound) // 60])) for n in range(60)]
+    now = int(time.time() * 1000)
+    audio = f"note-{now}.wav"
+    file = OUT / audio
+    with wave.open(str(file), "wb") as out:
+        out.setparams((1, 2, rate, 0, "NONE", None))
+        out.writeframes(sound.tobytes())
+    path = OUT / f"tune-{name}.zip"
+    with zipfile.ZipFile(path, "w") as out:
+        out.write(file, "recordings/" + audio)
+        out.writestr("ogma.json", json.dumps(dict(format=1, ideas=[dict(id=1, title="Evening tune", color=4, pinned=False, createdAt=now)], notes=[
+            dict(idea=1, text="", audio=audio, durationMs=len(sound) * 1000 // rate, levels="".join("%x" % (15 * p // max(peaks)) for p in peaks), status="Ready", createdAt=now + 1)])))
+    file.unlink()
+    adb("push", str(path), f"/sdcard/Download/{path.name}")
+    print(path.name)
+
+
 def pick(name):
     if not until(lambda: matches(name), 4):
         tap("Show roots")
@@ -259,7 +296,7 @@ STEPS = {
     "keyboard": lambda: print("open" if "mInputShown=true" in shell("dumpsys input_method") else "closed"),
     "text": lambda size: shell(f"settings put system font_scale {float(size)}"),
     "shell": lambda command: print(shell(command)),
-    "shot": shot, "notification": notification, "sample": sample, "pick": pick, "motion": motion, "crashes": crashes,
+    "shot": shot, "notification": notification, "sample": sample, "tune": tune, "pick": pick, "motion": motion, "crashes": crashes,
 }
 
 
